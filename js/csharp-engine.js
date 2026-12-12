@@ -1,6 +1,7 @@
 /* ==========================================================================
-   CodeQuest: C# Data Structures Edition
-   Client-Side C# Lexer, Recursive-Descent Parser, and Step-by-Step Interpreter
+   CodeQuest: C# Data Structures Edition (V2.0)
+   Client-Side C# Lexer, Recursive-Descent Parser, Step-by-Step Interpreter,
+   and Dynamic Runtime Type Introspection Engine
    Zero external dependencies — runs 100% offline over file://
    ========================================================================== */
 
@@ -72,19 +73,16 @@ window.CodeQuest = window.CodeQuest || {};
         while (i < len) {
             var ch = peek();
 
-            // Whitespace
             if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
                 advance();
                 continue;
             }
 
-            // Single-line comment
             if (ch === '/' && peek(1) === '/') {
                 while (i < len && peek() !== '\n') advance();
                 continue;
             }
 
-            // Multi-line comment
             if (ch === '/' && peek(1) === '*') {
                 var startLine = line;
                 advance(); advance();
@@ -106,7 +104,6 @@ window.CodeQuest = window.CodeQuest || {};
             var tokLine = line;
             var tokCol = col;
 
-            // String literal
             if (ch === '"') {
                 advance();
                 var str = '';
@@ -139,7 +136,6 @@ window.CodeQuest = window.CodeQuest || {};
                 continue;
             }
 
-            // Char literal
             if (ch === "'") {
                 advance();
                 var chVal = '';
@@ -157,7 +153,6 @@ window.CodeQuest = window.CodeQuest || {};
                 continue;
             }
 
-            // Number literal
             if (ch >= '0' && ch <= '9') {
                 var numStr = '';
                 while (i < len && ((peek() >= '0' && peek() <= '9') || peek() === '.')) {
@@ -167,7 +162,6 @@ window.CodeQuest = window.CodeQuest || {};
                 continue;
             }
 
-            // Identifier or keyword
             if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_') {
                 var ident = '';
                 while (i < len && (
@@ -186,7 +180,6 @@ window.CodeQuest = window.CodeQuest || {};
                 continue;
             }
 
-            // Multi-char operators
             var two = ch + (peek(1) || '');
             if (
                 two === '==' || two === '!=' || two === '<=' || two === '>=' ||
@@ -198,7 +191,6 @@ window.CodeQuest = window.CodeQuest || {};
                 continue;
             }
 
-            // Single-char punctuators / operators
             if ('{}()[];,.=<>+-*/%!:?'.indexOf(ch) !== -1) {
                 advance();
                 tokens.push({ type: 'PUNCT', value: ch, line: tokLine, col: tokCol });
@@ -322,9 +314,8 @@ window.CodeQuest = window.CodeQuest || {};
                 var memberMods = parseModifiers();
                 var startTok = peek();
 
-                // Constructor: ClassName(...)
                 if (startTok.type === 'IDENT' && startTok.value === nameTok.value && peek(1).type === 'PUNCT' && peek(1).value === '(') {
-                    advance(); // class name
+                    advance();
                     var ctorParams = parseParamList();
                     var ctorBody = parseBlock();
                     constructors.push({
@@ -337,7 +328,6 @@ window.CodeQuest = window.CodeQuest || {};
                     continue;
                 }
 
-                // Field or Method
                 var memberType = parseType();
                 var memberName = expect('IDENT', undefined, 'Expected field or method name');
 
@@ -546,7 +536,6 @@ window.CodeQuest = window.CodeQuest || {};
             return { type: 'ReturnStmt', value: value, line: kw.line };
         }
 
-        /* --- Expressions --- */
         function parseExpression() {
             return parseAssignment();
         }
@@ -559,7 +548,7 @@ window.CodeQuest = window.CodeQuest || {};
                 (t.type === 'OP' && (t.value === '+=' || t.value === '-=' || t.value === '*=' || t.value === '/='))
             ) {
                 var op = advance().value;
-                var right = parseAssignment(); // Right-associative for head = tail = newNode!
+                var right = parseAssignment();
                 return { type: 'AssignExpr', op: op, left: left, right: right, line: t.line };
             }
             return left;
@@ -739,7 +728,6 @@ window.CodeQuest = window.CodeQuest || {};
                 throw new CSharpError('CompileError', 'Expected type name after "new"', t.line);
             }
 
-            // Array allocation: new string[6] { ... } or new string[] { ... } or new string[6]
             if (match('PUNCT', '[')) {
                 var sizeExpr = null;
                 if (!is('PUNCT', ']')) {
@@ -759,7 +747,6 @@ window.CodeQuest = window.CodeQuest || {};
                 };
             }
 
-            // Object allocation: new Node("Sword")
             expect('PUNCT', '(', 'Expected "(" for constructor call on ' + typeName);
             var args = [];
             if (!is('PUNCT', ')')) {
@@ -776,7 +763,7 @@ window.CodeQuest = window.CodeQuest || {};
             var elems = [];
             if (!is('PUNCT', '}')) {
                 do {
-                    if (is('PUNCT', '}')) break; // trailing comma tolerance
+                    if (is('PUNCT', '}')) break;
                     elems.push(parseExpression());
                 } while (match('PUNCT', ','));
             }
@@ -794,7 +781,7 @@ window.CodeQuest = window.CodeQuest || {};
     }
 
     /* ======================================================================
-       3. STEP-BY-STEP INTERPRETER WITH INSTRUMENTATION & CYCLE GUARD
+       3. STEP-BY-STEP INTERPRETER WITH DYNAMIC TYPE INTROSPECTION
        ====================================================================== */
     function defaultValueForType(typeObj) {
         if (!typeObj) return null;
@@ -804,14 +791,24 @@ window.CodeQuest = window.CodeQuest || {};
         return null;
     }
 
+    function getNodeDataField(node) {
+        return CQ.detectNodeDataField ? CQ.detectNodeDataField(node) : 'Item';
+    }
+
+    function getNodeNextField(node) {
+        return CQ.detectNodeNextField ? CQ.detectNodeNextField(node) : 'Next';
+    }
+
     function formatValueShort(val) {
         if (val === null || val === undefined) return 'null';
         if (typeof val === 'string') return '"' + val + '"';
         if (typeof val === 'number' || typeof val === 'boolean') return String(val);
-        if (val.__type === 'array') return val.elemType + '[' + val.elements.length + ']@' + val.__addr;
+        if (val.__type === 'array') return val.elemType + '[' + val.elements.length + ']';
         if (val.__type === 'instance') {
-            var label = val.fields.Item || val.fields.Action || val.fields.Unit;
-            if (label !== undefined) return val.className + '("' + label + '")@' + val.__addr;
+            var df = getNodeDataField(val);
+            if (val.fields && val.fields[df] !== undefined && typeof val.fields[df] !== 'object') {
+                return val.className + '("' + val.fields[df] + '")';
+            }
             return val.className + '@' + val.__addr;
         }
         return String(val);
@@ -829,18 +826,31 @@ window.CodeQuest = window.CodeQuest || {};
             };
         }
 
-        // Index classes
         var classMap = {};
+        var nodeClassNames = new Set();
+        var containerClassNames = new Set();
+
         for (var c = 0; c < ast.classes.length; c++) {
-            classMap[ast.classes[c].name] = ast.classes[c];
+            var cls = ast.classes[c];
+            classMap[cls.name] = cls;
+
+            // Dynamic AST introspection: identify any class with a Next/next or self-referential field as a Node class!
+            var hasNextField = cls.fields.some(function (f) {
+                return f.name === 'Next' || f.name === 'next' || (f.fieldType && f.fieldType.name === cls.name);
+            });
+            if (hasNextField || /Node$/i.test(cls.name)) {
+                nodeClassNames.add(cls.name);
+            } else if (cls.name !== 'Program') {
+                var hasContainerField = cls.fields.some(function (f) {
+                    var fn = f.name.toLowerCase();
+                    return fn === 'head' || fn === 'tail' || fn === 'top' || fn === 'items' || (f.fieldType && f.fieldType.isArray);
+                });
+                if (hasContainerField) containerClassNames.add(cls.name);
+            }
         }
 
-        // Locate Program.Main (or any class with static Main)
         var mainClass = classMap.Program || null;
-        var mainMethod = null;
-        if (mainClass) {
-            mainMethod = mainClass.methods.find(function (m) { return m.name === 'Main'; }) || null;
-        }
+        var mainMethod = mainClass ? (mainClass.methods.find(function (m) { return m.name === 'Main'; }) || null) : null;
         if (!mainMethod) {
             for (var cname in classMap) {
                 var found = classMap[cname].methods.find(function (m) { return m.name === 'Main'; });
@@ -861,11 +871,13 @@ window.CodeQuest = window.CodeQuest || {};
         // Runtime State
         var heapAllocIndex = 0;
         var containerAddrCounter = 0x0080;
-        var allNodes = []; // Every Node/ActionNode/TurnNode ever allocated
+        var allNodes = [];
         var primaryInstance = null;
         var primaryArray = null;
         var lastSyncedArray = null;
         var lastRenderedHead = null;
+        var lastSyncedTarget = null;
+        var detectedStructure = null; // null | 'array' | 'linkedlist' | 'stack' | 'queue'
         var lastPoppedNode = null;
         var lastDequeuedNode = null;
         var bridgeCalls = [];
@@ -886,7 +898,6 @@ window.CodeQuest = window.CodeQuest || {};
             stepsExecuted: 0
         };
 
-        // Call stack of frames: { thisObj, scopes: [ { varName: val } ], methodName }
         var callStack = [];
 
         function nextNodeAddr() {
@@ -899,17 +910,40 @@ window.CodeQuest = window.CodeQuest || {};
         }
 
         function isNodeClass(className) {
-            return className === 'Node' || className === 'ActionNode' || className === 'TurnNode' || /Node$/i.test(className);
+            return nodeClassNames.has(className);
         }
 
         function isContainerClass(className) {
-            return className === 'InventoryArray' || className === 'LinkedList' || className === 'UndoStack' || className === 'TurnQueue';
+            return containerClassNames.has(className);
+        }
+
+        function isNodeInstance(val) {
+            return !!(val && val.__type === 'instance' && isNodeClass(val.className));
+        }
+
+        function unwrapContainerToTarget(val) {
+            if (!val || val.__type !== 'instance' || !val.fields) return val;
+            if (isNodeInstance(val)) return val;
+            // Check for array field (e.g. InventoryArray)
+            if (val.fields.Items && val.fields.Items.__type === 'array') return val.fields.Items;
+            if (val.fields.items && val.fields.items.__type === 'array') return val.fields.items;
+            // Check for linked head/top field
+            if (val.fields.Head && isNodeInstance(val.fields.Head)) return val.fields.Head;
+            if (val.fields.head && isNodeInstance(val.fields.head)) return val.fields.head;
+            if (val.fields.top && isNodeInstance(val.fields.top)) return val.fields.top;
+            if (val.fields.Top && isNodeInstance(val.fields.Top)) return val.fields.Top;
+            // Fallback: scan any field for array or node
+            var keys = Object.keys(val.fields);
+            for (var i = 0; i < keys.length; i++) {
+                var fv = val.fields[keys[i]];
+                if (fv && (fv.__type === 'array' || isNodeInstance(fv))) return fv;
+            }
+            return val;
         }
 
         function getCurrentFrame() {
             return callStack.length > 0 ? callStack[callStack.length - 1] : null;
         }
-
         function pushScope() {
             var frame = getCurrentFrame();
             if (frame) frame.scopes.push({});
@@ -918,7 +952,6 @@ window.CodeQuest = window.CodeQuest || {};
             var frame = getCurrentFrame();
             if (frame && frame.scopes.length > 1) frame.scopes.pop();
         }
-
         function declareVar(name, val) {
             var frame = getCurrentFrame();
             frame.scopes[frame.scopes.length - 1][name] = val;
@@ -943,16 +976,60 @@ window.CodeQuest = window.CodeQuest || {};
             throw new CSharpError('RuntimeError', 'Undefined identifier "' + name + '"', line);
         }
 
+        function resolveActiveStructureKind() {
+            if (detectedStructure) return detectedStructure;
+            if (lastSyncedArray || primaryArray) return 'array';
+            if (moduleId === 'stacks') return 'stack';
+            if (moduleId === 'queues') return 'queue';
+            if (allNodes.length > 0) return 'linkedlist';
+            return moduleId === 'arrays' ? 'array' : 'linkedlist';
+        }
+
         function computeComplexity() {
-            if (metrics.arrayShifts > 0) return { label: 'O(N)', tone: 'on' };
-            if (moduleId === 'linkedlist') {
-                if (metrics.pointerHops > 0 && metrics.pointerRewires > 0) return { label: 'O(N) / O(1)', tone: 'mixed' };
-                if (metrics.pointerHops > 0) return { label: 'O(N)', tone: 'on' };
-                if (metrics.pointerRewires > 0 || metrics.allocations > 0) return { label: 'O(1)', tone: 'o1' };
+            var structKind = resolveActiveStructureKind();
+            if (metrics.arrayShifts > 0) {
+                return { label: 'O(N)', tone: 'on' };
             }
-            if (metrics.pointerHops > 0 || metrics.loopIterations > 0) return { label: 'O(N)', tone: 'on' };
-            if (metrics.totalOps > 0) return { label: 'O(1)', tone: 'o1' };
-            return { label: '—', tone: 'neutral' };
+            if (metrics.pointerHops > 0 && metrics.pointerRewires > 0) {
+                return { label: 'O(N) / O(1)', tone: 'mixed' };
+            }
+            if (metrics.pointerHops > 0 || metrics.loopIterations > 0) {
+                return { label: 'O(N)', tone: 'on' };
+            }
+            if (metrics.pointerRewires > 0 || metrics.totalOps > 0) {
+                return { label: 'O(1)', tone: 'o1' };
+            }
+            if (structKind === 'array' && metrics.allocations > 0) {
+                return { label: 'O(1)', tone: 'o1' };
+            }
+            return { label: 'O(?)', tone: 'neutral' };
+        }
+
+        function buildEfficiencyTakeaway() {
+            var structKind = resolveActiveStructureKind();
+            if (structKind === 'array') {
+                if (metrics.arrayShifts > 0) {
+                    return 'Contiguous Array: ' + metrics.arrayShifts + ' element shift(s) kept memory packed → O(N) insertion, O(1) index access.';
+                }
+                return 'Contiguous Array: Direct index access ran in O(1), with 0 element shifts performed.';
+            }
+            if (structKind === 'stack') {
+                return metrics.loopIterations === 0
+                    ? 'LIFO Linked Stack: Push & Pop only rewired the top pointer (' + metrics.pointerRewires + ' rewires, 0 loops) → strict O(1) time.'
+                    : 'Stack used ' + metrics.loopIterations + ' loop iteration(s) → O(N). Try updating only the top reference for O(1)!';
+            }
+            if (structKind === 'queue') {
+                return metrics.loopIterations === 0
+                    ? 'FIFO Linked Queue: Dedicated head & tail pointers avoided traversal (' + metrics.pointerRewires + ' rewires, 0 loops) → strict O(1) time.'
+                    : 'Queue traversed with ' + metrics.loopIterations + ' loop iteration(s) → O(N). Maintain tail to Enqueue in O(1)!';
+            }
+            // Linked List (including when dynamically swapped into Module 1!)
+            if (moduleId === 'arrays') {
+                return 'Dynamic Swap Detected (Linked List)! Zero array shifts—traded O(1) direct indexing for O(N) pointer traversal (' +
+                    metrics.pointerHops + ' hop(s)) and O(1) pointer splice (' + metrics.pointerRewires + ' rewire(s)).';
+            }
+            return 'Linked Pointer Chain: ' + metrics.pointerHops + ' traversal hop(s) (O(N) search) + ' +
+                metrics.pointerRewires + ' pointer rewire(s) (O(1) splice, 0 shifts).';
         }
 
         function collectActiveLocals() {
@@ -978,23 +1055,28 @@ window.CodeQuest = window.CodeQuest || {};
                 if (labelsByAddr[addr].indexOf(label) === -1) labelsByAddr[addr].push(label);
             }
 
-            // Container pointers (Head, head, tail, top)
             if (primaryInstance && primaryInstance.fields) {
                 var f = primaryInstance.fields;
                 if (f.Head && f.Head.__addr) addLabel(f.Head.__addr, 'Head');
                 if (f.head && f.head.__addr) addLabel(f.head.__addr, 'Head');
                 if (f.tail && f.tail.__addr) addLabel(f.tail.__addr, 'Tail');
+                if (f.Tail && f.Tail.__addr) addLabel(f.Tail.__addr, 'Tail');
                 if (f.top && f.top.__addr) addLabel(f.top.__addr, 'Top');
+                if (f.Top && f.Top.__addr) addLabel(f.Top.__addr, 'Top');
             }
 
-            // Current frame local pointers (current, newNode, etc.)
-            var frame = getCurrentFrame();
-            if (frame) {
+            if (lastRenderedHead && lastRenderedHead.__addr) {
+                addLabel(lastRenderedHead.__addr, 'Head');
+            }
+
+            // Inspect all active frames (Main + current method) for local node pointers
+            for (var fi = 0; fi < callStack.length; fi++) {
+                var frame = callStack[fi];
                 for (var s = 0; s < frame.scopes.length; s++) {
                     var sc = frame.scopes[s];
                     for (var k in sc) {
                         var v = sc[k];
-                        if (v && v.__type === 'instance' && isNodeClass(v.className)) {
+                        if (isNodeInstance(v)) {
                             addLabel(v.__addr, k);
                         }
                     }
@@ -1003,28 +1085,46 @@ window.CodeQuest = window.CodeQuest || {};
             return labelsByAddr;
         }
 
-        function getNodeDataField(node) {
-            if (!node || !node.fields) return 'Item';
-            if (Object.prototype.hasOwnProperty.call(node.fields, 'Item')) return 'Item';
-            if (Object.prototype.hasOwnProperty.call(node.fields, 'Action')) return 'Action';
-            if (Object.prototype.hasOwnProperty.call(node.fields, 'Unit')) return 'Unit';
-            var keys = Object.keys(node.fields);
-            for (var i = 0; i < keys.length; i++) {
-                if (keys[i] !== 'Next' && keys[i] !== 'next') return keys[i];
+        function findBestHeadNode() {
+            if (lastRenderedHead && isNodeInstance(lastRenderedHead)) return lastRenderedHead;
+            if (primaryInstance && primaryInstance.fields) {
+                var f = primaryInstance.fields;
+                if (f.Head && isNodeInstance(f.Head)) return f.Head;
+                if (f.head && isNodeInstance(f.head)) return f.head;
+                if (f.top && isNodeInstance(f.top)) return f.top;
+                if (f.Top && isNodeInstance(f.Top)) return f.Top;
             }
-            return 'Item';
+            // Look in Main frame for a local variable named head / Head / root / first
+            if (callStack.length > 0) {
+                var mainFrame = callStack[0];
+                var preferredNames = ['head', 'Head', 'root', 'first', 'top', 'Top'];
+                for (var p = 0; p < preferredNames.length; p++) {
+                    var pn = preferredNames[p];
+                    for (var s = 0; s < mainFrame.scopes.length; s++) {
+                        if (isNodeInstance(mainFrame.scopes[s][pn])) return mainFrame.scopes[s][pn];
+                    }
+                }
+                // Any node variable in Main
+                for (var s2 = 0; s2 < mainFrame.scopes.length; s2++) {
+                    var sc = mainFrame.scopes[s2];
+                    for (var k in sc) {
+                        if (isNodeInstance(sc[k])) return sc[k];
+                    }
+                }
+            }
+            return allNodes.length > 0 ? allNodes[0] : null;
         }
 
         function captureMemorySnapshot(highlight) {
             highlight = highlight || {};
             var locals = collectActiveLocals();
+            var structKind = resolveActiveStructureKind();
 
-            // ARRAY VIEW
-            if (moduleId === 'arrays') {
+            if (structKind === 'array') {
                 var arr = lastSyncedArray || primaryArray;
                 var sizeVal = (primaryInstance && primaryInstance.fields && typeof primaryInstance.fields.Size === 'number')
                     ? primaryInstance.fields.Size
-                    : 4;
+                    : (arr ? arr.elements.filter(function (x) { return x !== null; }).length : 4);
                 if (!arr) {
                     return {
                         kind: 'array',
@@ -1052,7 +1152,7 @@ window.CodeQuest = window.CodeQuest || {};
                 });
                 return {
                     kind: 'array',
-                    label: 'InventoryArray.Items',
+                    label: 'Contiguous Array',
                     capacity: arr.elements.length,
                     size: sizeVal,
                     baseAddr: arr.baseAddr,
@@ -1062,15 +1162,9 @@ window.CodeQuest = window.CodeQuest || {};
                 };
             }
 
-            // LINKED STRUCTURES (Linked List, Stack, Queue)
+            // LINKED STRUCTURES (Linked List, Stack, Queue, or dynamically swapped LinkedList in Module 1!)
             var labelsByAddr = collectLocalPointerLabels();
-            var startNode = null;
-            if (primaryInstance && primaryInstance.fields) {
-                if (moduleId === 'linkedlist') startNode = primaryInstance.fields.Head || null;
-                else if (moduleId === 'stacks') startNode = primaryInstance.fields.top || null;
-                else if (moduleId === 'queues') startNode = primaryInstance.fields.head || null;
-            }
-            if (!startNode && lastRenderedHead) startNode = lastRenderedHead;
+            var startNode = findBestHeadNode();
 
             var chainNodes = [];
             var visited = new Set();
@@ -1079,7 +1173,7 @@ window.CodeQuest = window.CodeQuest || {};
             var cycleToAddr = null;
 
             var curr = startNode;
-            while (curr && curr.__type === 'instance') {
+            while (curr && isNodeInstance(curr)) {
                 if (visited.has(curr.__addr)) {
                     cycleDetected = true;
                     cycleToAddr = curr.__addr;
@@ -1087,7 +1181,8 @@ window.CodeQuest = window.CodeQuest || {};
                 }
                 visited.add(curr.__addr);
                 var dataKey = getNodeDataField(curr);
-                var nextNode = curr.fields.Next || null;
+                var nextKey = getNodeNextField(curr);
+                var nextNode = curr.fields[nextKey] || null;
                 var nextAddr = (nextNode && nextNode.__addr) ? nextNode.__addr : null;
 
                 if (nextAddr && visited.has(nextAddr)) {
@@ -1113,7 +1208,7 @@ window.CodeQuest = window.CodeQuest || {};
                 }
             }
 
-            // Find detached / newly allocated nodes still alive in local variables (like newNode before wiring!)
+            // Detached newly allocated nodes in current frame
             var detachedNodes = [];
             var frame = getCurrentFrame();
             var seenDetached = new Set();
@@ -1122,10 +1217,11 @@ window.CodeQuest = window.CodeQuest || {};
                     var sc = frame.scopes[s];
                     for (var k in sc) {
                         var v = sc[k];
-                        if (v && v.__type === 'instance' && isNodeClass(v.className) && !visited.has(v.__addr) && !seenDetached.has(v.__addr)) {
+                        if (isNodeInstance(v) && !visited.has(v.__addr) && !seenDetached.has(v.__addr)) {
                             seenDetached.add(v.__addr);
                             var dk = getNodeDataField(v);
-                            var nn = v.fields.Next || null;
+                            var nk = getNodeNextField(v);
+                            var nn = v.fields[nk] || null;
                             detachedNodes.push({
                                 addr: v.__addr,
                                 className: v.className,
@@ -1140,7 +1236,7 @@ window.CodeQuest = window.CodeQuest || {};
             }
 
             return {
-                kind: moduleId === 'stacks' ? 'stack' : (moduleId === 'queues' ? 'queue' : 'linkedlist'),
+                kind: structKind,
                 nodes: chainNodes,
                 detachedNodes: detachedNodes,
                 poppedNode: lastPoppedNode,
@@ -1158,7 +1254,7 @@ window.CodeQuest = window.CodeQuest || {};
             if (stepCount > MAX_EXECUTION_STEPS) {
                 throw new CSharpError(
                     'InfiniteLoopError',
-                    'Execution halted after ' + MAX_EXECUTION_STEPS + ' steps! Possible infinite loop or circular Next pointer detected.',
+                    'Execution halted after ' + MAX_EXECUTION_STEPS + ' steps! Check for an infinite loop or circular Next pointer.',
                     line
                 );
             }
@@ -1168,7 +1264,12 @@ window.CodeQuest = window.CodeQuest || {};
                 line: line,
                 kind: kind,
                 message: message,
-                metrics: Object.assign({}, metrics, { complexity: comp.label, complexityTone: comp.tone }),
+                metrics: Object.assign({}, metrics, {
+                    complexity: comp.label,
+                    complexityTone: comp.tone,
+                    structureKind: resolveActiveStructureKind(),
+                    takeaway: buildEfficiencyTakeaway()
+                }),
                 memoryState: captureMemorySnapshot(highlight),
                 gameEvent: gameEvent || null
             };
@@ -1194,12 +1295,14 @@ window.CodeQuest = window.CodeQuest || {};
                 allNodes.push(instance);
                 metrics.allocations++;
                 metrics.totalOps++;
+                if (!detectedStructure && !primaryArray) {
+                    detectedStructure = moduleId === 'stacks' ? 'stack' : (moduleId === 'queues' ? 'queue' : 'linkedlist');
+                }
             }
             if (!primaryInstance && isContainerClass(className)) {
                 primaryInstance = instance;
             }
 
-            // Initialize fields with defaults, then evaluate initializers
             callStack.push({ thisObj: instance, scopes: [{}], methodName: className + '.<init>' });
             for (var i = 0; i < cls.fields.length; i++) {
                 var f = cls.fields[i];
@@ -1212,7 +1315,6 @@ window.CodeQuest = window.CodeQuest || {};
             }
             callStack.pop();
 
-            // Run matching constructor if present
             var ctor = cls.constructors.find(function (ct) { return ct.params.length === argValues.length; });
             if (ctor) {
                 var ctorScope = {};
@@ -1231,7 +1333,7 @@ window.CodeQuest = window.CodeQuest || {};
                 yield makeStep(
                     line,
                     'alloc',
-                    'Allocated ' + className + '(' + formatValueShort(instance.fields[dk]) + ') at heap address ' + addr,
+                    'Allocated ' + className + '(' + formatValueShort(instance.fields[dk]) + ') @ ' + addr,
                     { addr: addr, kind: 'alloc' },
                     { type: 'node_alloc', addr: addr, value: instance.fields[dk], className: className }
                 );
@@ -1287,6 +1389,7 @@ window.CodeQuest = window.CodeQuest || {};
                         elements: elements
                     };
                     if (!primaryArray) primaryArray = arrObj;
+                    if (!detectedStructure) detectedStructure = 'array';
                     metrics.allocations++;
                     return arrObj;
                 }
@@ -1357,7 +1460,6 @@ window.CodeQuest = window.CodeQuest || {};
                 }
 
                 case 'BinaryExpr': {
-                    // Short-circuit && and ||
                     if (node.op === '&&') {
                         metrics.comparisons++;
                         var lAnd = yield* evalExpr(node.left);
@@ -1409,13 +1511,11 @@ window.CodeQuest = window.CodeQuest || {};
                         else if (node.op === '/=') finalVal = curVal / rhsVal;
                     }
 
-                    // Detect array shift source index (e.g. Items[i] = Items[i - 1])
                     var meta = {};
                     if (node.left.type === 'IndexExpr' && node.right.type === 'IndexExpr') {
                         meta.sourceIndex = yield* evalExpr(node.right.index);
                         meta.isShift = true;
                     }
-                    // Detect pointer hop (e.g. current = current.Next)
                     if (
                         node.left.type === 'Identifier' &&
                         node.right.type === 'MemberExpr' &&
@@ -1448,9 +1548,9 @@ window.CodeQuest = window.CodeQuest || {};
                         yield makeStep(
                             line,
                             'pointer_hop',
-                            'Pointer hop: ' + lhs.name + ' advanced from ' + formatValueShort(prevLocal) + ' → ' + formatValueShort(value),
+                            'Pointer hop: ' + lhs.name + ' moved ' + formatValueShort(prevLocal) + ' → ' + formatValueShort(value),
                             { addr: value && value.__addr ? value.__addr : null, kind: 'cursor' },
-                            { type: 'pointer_hop', fromAddr: prevLocal && prevLocal.__addr, toAddr: value && value.__addr, value: value && value.fields ? value.fields[getNodeDataField(value)] : null }
+                            { type: 'pointer_hop', fromAddr: prevLocal && prevLocal.__addr, toAddr: value && value.__addr }
                         );
                     }
                     return;
@@ -1496,6 +1596,7 @@ window.CodeQuest = window.CodeQuest || {};
                 }
                 var oldSlotVal = arr.elements[idx];
                 arr.elements[idx] = value;
+                detectedStructure = 'array';
                 metrics.totalOps++;
 
                 var isShift = !!(meta.isShift || (loopDepth > 0 && typeof meta.sourceIndex === 'number'));
@@ -1505,7 +1606,7 @@ window.CodeQuest = window.CodeQuest || {};
                     yield makeStep(
                         line,
                         'array_shift',
-                        'Array shift: Items[' + idx + '] (' + formatHex(arr.baseAddr + idx * 4) + ') ← Items[' + srcIdx + '] (' + formatValueShort(value) + ')',
+                        'Shift: Items[' + idx + '] ← Items[' + srcIdx + '] (' + formatValueShort(value) + ')',
                         {
                             writeIndex: idx,
                             readIndex: srcIdx,
@@ -1518,7 +1619,7 @@ window.CodeQuest = window.CodeQuest || {};
                     yield makeStep(
                         line,
                         'array_write',
-                        'Array write: Items[' + idx + '] (' + formatHex(arr.baseAddr + idx * 4) + ') = ' + formatValueShort(value) + ' (was ' + formatValueShort(oldSlotVal) + ')',
+                        'Write: Items[' + idx + '] = ' + formatValueShort(value) + ' (was ' + formatValueShort(oldSlotVal) + ')',
                         { writeIndex: idx, isShift: false },
                         { type: 'array_insert', index: idx, item: value, items: arr.elements.slice() }
                     );
@@ -1533,12 +1634,8 @@ window.CodeQuest = window.CodeQuest || {};
             var prevVal = obj.fields[fieldName];
             obj.fields[fieldName] = value;
 
-            var isPointerField = (
-                fieldName === 'Next' || fieldName === 'next' ||
-                fieldName === 'Head' || fieldName === 'head' ||
-                fieldName === 'Tail' || fieldName === 'tail' ||
-                fieldName === 'Top' || fieldName === 'top'
-            );
+            var fnLow = fieldName.toLowerCase();
+            var isPointerField = (fnLow === 'next' || fnLow === 'head' || fnLow === 'tail' || fnLow === 'top');
 
             var frame = getCurrentFrame();
             var isInCtor = !!(frame && frame.methodName && frame.methodName.indexOf('.ctor') !== -1);
@@ -1547,45 +1644,51 @@ window.CodeQuest = window.CodeQuest || {};
                 metrics.pointerRewires++;
                 metrics.totalOps++;
 
-                // Track detached/popped/dequeued nodes for stack/queue visuals
-                if (moduleId === 'stacks' && fieldName === 'top' && prevVal && prevVal.__type === 'instance' && prevVal.fields.Next === value) {
-                    lastPoppedNode = {
-                        addr: prevVal.__addr,
-                        value: prevVal.fields[getNodeDataField(prevVal)]
-                    };
-                }
-                if (moduleId === 'queues' && fieldName === 'head' && prevVal && prevVal.__type === 'instance' && prevVal.fields.Next === value) {
-                    lastDequeuedNode = {
-                        addr: prevVal.__addr,
-                        value: prevVal.fields[getNodeDataField(prevVal)]
-                    };
+                // Switch structure dynamically if student writes pointer fields on nodes
+                if (isNodeInstance(obj) || isNodeInstance(value)) {
+                    if (moduleId === 'stacks' && fnLow === 'top') detectedStructure = 'stack';
+                    else if (moduleId === 'queues' && (fnLow === 'head' || fnLow === 'tail')) detectedStructure = 'queue';
+                    else if (!detectedStructure || detectedStructure === 'array') detectedStructure = 'linkedlist';
                 }
 
-                var ownerLabel = isNodeClass(obj.className)
-                    ? obj.className + '(' + formatValueShort(obj.fields[getNodeDataField(obj)]) + ')@' + obj.__addr
+                var nk = prevVal && isNodeInstance(prevVal) ? getNodeNextField(prevVal) : 'Next';
+                if (moduleId === 'stacks' && fnLow === 'top' && isNodeInstance(prevVal) && prevVal.fields[nk] === value) {
+                    lastPoppedNode = { addr: prevVal.__addr, value: prevVal.fields[getNodeDataField(prevVal)] };
+                }
+                if (moduleId === 'queues' && fnLow === 'head' && isNodeInstance(prevVal) && prevVal.fields[nk] === value) {
+                    lastDequeuedNode = { addr: prevVal.__addr, value: prevVal.fields[getNodeDataField(prevVal)] };
+                }
+
+                var ownerLabel = isNodeInstance(obj)
+                    ? obj.className + '(' + formatValueShort(obj.fields[getNodeDataField(obj)]) + ')'
                     : obj.className;
 
                 var gameEv = null;
-                if (moduleId === 'linkedlist') {
-                    gameEv = { type: 'pointer_rewire', ownerAddr: obj.__addr, field: fieldName, targetAddr: value && value.__addr, targetVal: value && value.fields ? value.fields[getNodeDataField(value)] : null };
-                } else if (moduleId === 'stacks' && fieldName === 'top') {
-                    if (value && (!prevVal || value.fields.Next === prevVal)) {
+                if (detectedStructure === 'stack' && fnLow === 'top') {
+                    if (isNodeInstance(value) && (!prevVal || value.fields[getNodeNextField(value)] === prevVal)) {
                         gameEv = { type: 'stack_push', action: value.fields[getNodeDataField(value)] };
-                    } else if (prevVal) {
+                    } else if (isNodeInstance(prevVal)) {
                         gameEv = { type: 'stack_pop', action: prevVal.fields[getNodeDataField(prevVal)] };
                     }
-                } else if (moduleId === 'queues' && (fieldName === 'tail' || fieldName === 'head')) {
-                    if (fieldName === 'tail' && value) {
+                } else if (detectedStructure === 'queue' && (fnLow === 'tail' || fnLow === 'head')) {
+                    if (fnLow === 'tail' && isNodeInstance(value)) {
                         gameEv = { type: 'queue_enqueue', unit: value.fields[getNodeDataField(value)] };
-                    } else if (fieldName === 'head' && prevVal && prevVal.fields.Next === value) {
+                    } else if (fnLow === 'head' && isNodeInstance(prevVal) && prevVal.fields[nk] === value) {
                         gameEv = { type: 'queue_dequeue', unit: prevVal.fields[getNodeDataField(prevVal)] };
                     }
+                } else {
+                    gameEv = {
+                        type: 'pointer_rewire',
+                        ownerAddr: obj.__addr,
+                        field: fieldName,
+                        targetAddr: value && value.__addr
+                    };
                 }
 
                 yield makeStep(
                     line,
                     'pointer_write',
-                    'Pointer rewire: ' + ownerLabel + '.' + fieldName + ' = ' + formatValueShort(value),
+                    'Rewire: ' + ownerLabel + '.' + fieldName + ' = ' + formatValueShort(value),
                     {
                         addr: obj.__addr,
                         targetAddr: value && value.__addr ? value.__addr : null,
@@ -1611,7 +1714,6 @@ window.CodeQuest = window.CodeQuest || {};
                 args.push(yield* evalExpr(callNode.args[i]));
             }
 
-            // Built-in Game.* or Console.* or instance method call
             if (callee.type === 'MemberExpr') {
                 var obj = yield* evalExpr(callee.object);
                 var methodName = callee.property;
@@ -1624,12 +1726,10 @@ window.CodeQuest = window.CodeQuest || {};
                     );
                 }
 
-                // Game.* Bridge API
                 if (obj.__type === 'builtin' && obj.name === 'Game') {
                     return yield* invokeGameBridge(methodName, args, callNode.line);
                 }
 
-                // Console.WriteLine
                 if (obj.__type === 'builtin' && obj.name === 'Console') {
                     if (methodName === 'WriteLine' || methodName === 'Write') {
                         var text = args.map(function (a) { return a === null ? 'null' : String(a); }).join(' ');
@@ -1639,7 +1739,6 @@ window.CodeQuest = window.CodeQuest || {};
                     throw new CSharpError('RuntimeError', 'Unknown Console method "' + methodName + '"', callNode.line);
                 }
 
-                // Static class method call
                 if (obj.__type === 'classRef') {
                     var clsDef = classMap[obj.className];
                     var sm = clsDef && clsDef.methods.find(function (m) { return m.name === methodName; });
@@ -1647,7 +1746,6 @@ window.CodeQuest = window.CodeQuest || {};
                     return yield* invokeMethod(null, sm, args, callNode.line);
                 }
 
-                // Instance method call
                 if (obj.__type === 'instance') {
                     var cls = classMap[obj.className];
                     var method = cls && cls.methods.find(function (m) { return m.name === methodName; });
@@ -1660,7 +1758,6 @@ window.CodeQuest = window.CodeQuest || {};
                 throw new CSharpError('RuntimeError', 'Cannot call method "' + methodName + '" on ' + formatValueShort(obj), callNode.line);
             }
 
-            // Implicit this.Method(...)
             if (callee.type === 'Identifier') {
                 var frame = getCurrentFrame();
                 if (frame && frame.thisObj) {
@@ -1677,41 +1774,84 @@ window.CodeQuest = window.CodeQuest || {};
         function* invokeGameBridge(methodName, args, line) {
             bridgeCalls.push({ method: methodName, args: args.slice(), line: line });
 
-            if (methodName === 'SyncInventory') {
-                var arr = args[0];
-                if (!arr || arr.__type !== 'array') {
-                    throw new CSharpError('NullReferenceException', 'Game.SyncInventory() requires a valid string[] array argument.', line);
+            // POLYMORPHIC Game.SyncInventory(target) OR Game.Inspect(target)
+            if (methodName === 'SyncInventory' || methodName === 'Inspect') {
+                var rawTarget = args[0];
+                if (rawTarget === null || rawTarget === undefined) {
+                    throw new CSharpError('NullReferenceException', 'Game.' + methodName + '() received null.', line);
                 }
-                lastSyncedArray = arr;
-                var itemsCopy = arr.elements.slice();
-                yield makeStep(
-                    line,
-                    'game_bridge',
-                    'Game.SyncInventory([' + itemsCopy.map(function (x) { return x === null ? 'null' : '"' + x + '"'; }).join(', ') + '])',
-                    {},
-                    { type: 'sync_inventory', items: itemsCopy }
-                );
-                return null;
+
+                var target = unwrapContainerToTarget(rawTarget);
+                lastSyncedTarget = target;
+
+                // Case 1: C# Array
+                if (target.__type === 'array') {
+                    detectedStructure = 'array';
+                    lastSyncedArray = target;
+                    var itemsCopy = target.elements.slice();
+                    yield makeStep(
+                        line,
+                        'game_bridge',
+                        'Game.' + methodName + '([' + itemsCopy.map(function (x) { return x === null ? 'null' : '"' + x + '"'; }).join(', ') + ']) · Array Mode',
+                        {},
+                        { type: 'sync_inventory', mode: 'array', items: itemsCopy }
+                    );
+                    return null;
+                }
+
+                // Case 2: Linked Node / List Instance!
+                if (target.__type === 'instance') {
+                    var chain = CQ.collectChain(target, null, null, 30);
+                    if (chain.hasCycle) {
+                        throw new CSharpError(
+                            'InfiniteLoopError',
+                            'Circular Next pointer detected in Game.' + methodName + '()! A node points back to an earlier node.',
+                            line
+                        );
+                    }
+                    detectedStructure = 'linkedlist';
+                    lastRenderedHead = target;
+                    var itemNames = chain.items.map(function (n) { return n.value; });
+                    yield makeStep(
+                        line,
+                        'game_bridge',
+                        'Game.' + methodName + '(' + (itemNames.length ? itemNames.join(' → ') + ' → null' : 'null') + ') · Linked Chain Mode',
+                        {},
+                        { type: 'sync_inventory', mode: 'linked', items: itemNames }
+                    );
+                    return null;
+                }
+
+                // Case 3: Primitive Inspect
+                if (methodName === 'Inspect') {
+                    yield makeStep(line, 'game_bridge', 'Game.Inspect(' + formatValueShort(rawTarget) + ')', {}, null);
+                    return null;
+                }
+
+                throw new CSharpError('RuntimeError', 'Game.SyncInventory() expects a string[] array or a linked Node/List reference.', line);
             }
 
             if (methodName === 'RenderLinkedList') {
-                var head = args[0];
+                var rawHead = args[0];
+                var head = rawHead ? unwrapContainerToTarget(rawHead) : null;
+                detectedStructure = 'linkedlist';
                 lastRenderedHead = head;
-                var chain = CQ.collectChain(head, 'Item', 'Next', 30);
-                if (chain.hasCycle) {
+                lastSyncedTarget = head;
+                var llChain = CQ.collectChain(head, null, null, 30);
+                if (llChain.hasCycle) {
                     throw new CSharpError(
                         'InfiniteLoopError',
-                        'Circular Next pointer detected in Game.RenderLinkedList()! A node points back to an earlier node in the list.',
+                        'Circular Next pointer detected in Game.RenderLinkedList()! A node points back to an earlier node.',
                         line
                     );
                 }
-                var itemNames = chain.items.map(function (n) { return n.value; });
+                var llNames = llChain.items.map(function (n) { return n.value; });
                 yield makeStep(
                     line,
                     'game_bridge',
-                    'Game.RenderLinkedList(' + (itemNames.length ? itemNames.join(' → ') + ' → null' : 'null') + ')',
+                    'Game.RenderLinkedList(' + (llNames.length ? llNames.join(' → ') + ' → null' : 'null') + ')',
                     {},
-                    { type: 'render_linked_list', items: itemNames }
+                    { type: 'render_linked_list', items: llNames }
                 );
                 return null;
             }
@@ -1806,7 +1946,7 @@ window.CodeQuest = window.CodeQuest || {};
                             yield makeStep(
                                 stmt.line,
                                 'var',
-                                'Declare ' + stmt.varType.name + (stmt.varType.isArray ? '[]' : '') + ' ' + decl.name + ' = ' + formatValueShort(val),
+                                'Var ' + decl.name + ' = ' + formatValueShort(val),
                                 val && val.__addr ? { addr: val.__addr, kind: 'cursor' } : {},
                                 null
                             );
@@ -1819,9 +1959,8 @@ window.CodeQuest = window.CodeQuest || {};
                     var expr = stmt.expr;
                     var prevStep = stepCount;
                     yield* evalExpr(expr);
-                    // Ensure statements that didn't already yield a granular step still highlight cleanly
                     if (!silent && stepCount === prevStep) {
-                        yield makeStep(stmt.line, 'step', 'Executed statement on line ' + stmt.line, {}, null);
+                        yield makeStep(stmt.line, 'step', 'Executed line ' + stmt.line, {}, null);
                     }
                     return null;
                 }
@@ -1829,7 +1968,7 @@ window.CodeQuest = window.CodeQuest || {};
                 case 'IfStmt': {
                     var condVal = yield* evalExpr(stmt.cond);
                     if (!silent) {
-                        yield makeStep(stmt.line, 'condition', 'if condition evaluated to ' + Boolean(condVal), {}, null);
+                        yield makeStep(stmt.line, 'condition', 'if check → ' + Boolean(condVal), {}, null);
                     }
                     if (condVal) {
                         return yield* execStmt(stmt.thenBranch, silent);
@@ -1845,7 +1984,7 @@ window.CodeQuest = window.CodeQuest || {};
                         while (true) {
                             var wCond = yield* evalExpr(stmt.cond);
                             if (!silent) {
-                                yield makeStep(stmt.line, 'condition', 'while loop check → ' + Boolean(wCond), {}, null);
+                                yield makeStep(stmt.line, 'condition', 'while check → ' + Boolean(wCond), {}, null);
                             }
                             if (!wCond) break;
                             metrics.loopIterations++;
@@ -1870,11 +2009,7 @@ window.CodeQuest = window.CodeQuest || {};
                             var dSig = yield* execStmt(stmt.body, silent);
                             if (dSig) {
                                 if (dSig.type === 'break') break;
-                                if (dSig.type === 'continue') {
-                                    // fall through to cond
-                                } else {
-                                    return dSig;
-                                }
+                                if (dSig.type !== 'continue') return dSig;
                             }
                             var dCond = yield* evalExpr(stmt.cond);
                             if (!silent) {
@@ -1901,7 +2036,7 @@ window.CodeQuest = window.CodeQuest || {};
                         while (true) {
                             var fCond = stmt.cond ? (yield* evalExpr(stmt.cond)) : true;
                             if (!silent) {
-                                yield makeStep(stmt.line, 'condition', 'for loop check → ' + Boolean(fCond), {}, null);
+                                yield makeStep(stmt.line, 'condition', 'for check → ' + Boolean(fCond), {}, null);
                             }
                             if (!fCond) break;
                             metrics.loopIterations++;
@@ -1927,7 +2062,7 @@ window.CodeQuest = window.CodeQuest || {};
                         yield makeStep(
                             stmt.line,
                             'return',
-                            stmt.value ? ('Return ' + formatValueShort(retVal)) : 'Return (void)',
+                            stmt.value ? ('Return ' + formatValueShort(retVal)) : 'Return',
                             {},
                             null
                         );
@@ -1946,8 +2081,9 @@ window.CodeQuest = window.CodeQuest || {};
 
         function* runMainGenerator() {
             callStack.push({ thisObj: null, scopes: [{}], methodName: 'Main' });
-            yield makeStep(mainMethod.line, 'call', 'Starting static void Main()...', {}, { type: 'run_start' });
+            yield makeStep(mainMethod.line, 'call', 'Running static void Main()...', {}, { type: 'run_start' });
             yield* execBlock(mainMethod.body, false);
+            var finalSnap = captureMemorySnapshot({});
             callStack.pop();
             finished = true;
             var comp = computeComplexity();
@@ -1955,9 +2091,14 @@ window.CodeQuest = window.CodeQuest || {};
                 stepNumber: stepCount,
                 line: mainMethod.line,
                 kind: 'complete',
-                message: 'Main() completed cleanly in ' + metrics.totalOps + ' ops (' + comp.label + ').',
-                metrics: Object.assign({}, metrics, { complexity: comp.label, complexityTone: comp.tone }),
-                memoryState: captureMemorySnapshot({}),
+                message: 'Main() finished in ' + metrics.totalOps + ' ops (' + comp.label + ').',
+                metrics: Object.assign({}, metrics, {
+                    complexity: comp.label,
+                    complexityTone: comp.tone,
+                    structureKind: resolveActiveStructureKind(),
+                    takeaway: buildEfficiencyTakeaway()
+                }),
+                memoryState: finalSnap,
                 gameEvent: { type: 'run_complete' }
             };
         }
@@ -1989,7 +2130,12 @@ window.CodeQuest = window.CodeQuest || {};
                             kind: 'error',
                             errorKind: haltedWithError.kind,
                             message: haltedWithError.kind + ' (Line ' + haltedWithError.line + '): ' + haltedWithError.message,
-                            metrics: Object.assign({}, metrics, { complexity: comp.label, complexityTone: comp.tone }),
+                            metrics: Object.assign({}, metrics, {
+                                complexity: comp.label,
+                                complexityTone: comp.tone,
+                                structureKind: resolveActiveStructureKind(),
+                                takeaway: 'Execution halted due to ' + haltedWithError.kind + '.'
+                            }),
                             memoryState: captureMemorySnapshot({}),
                             gameEvent: { type: 'error', message: haltedWithError.message }
                         }
@@ -2000,16 +2146,20 @@ window.CodeQuest = window.CodeQuest || {};
                 return finished;
             },
             getResult: function () {
+                var comp = computeComplexity();
                 return {
                     error: haltedWithError,
                     metrics: Object.assign({}, metrics, {
-                        complexity: computeComplexity().label,
-                        complexityTone: computeComplexity().tone
+                        complexity: comp.label,
+                        complexityTone: comp.tone,
+                        structureKind: resolveActiveStructureKind(),
+                        takeaway: buildEfficiencyTakeaway()
                     }),
                     primaryInstance: primaryInstance,
                     primaryArray: primaryArray,
                     lastSyncedArray: lastSyncedArray,
                     lastRenderedHead: lastRenderedHead,
+                    lastSyncedTarget: lastSyncedTarget,
                     bridgeCalls: bridgeCalls,
                     methodCallCounts: methodCallCounts,
                     memoryState: captureMemorySnapshot({})

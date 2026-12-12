@@ -1,23 +1,17 @@
-# CodeQuest: C# Data Structures Edition
+# CodeQuest // C# Data Structures (V2.0)
 
-Offline Top-Down 2D Pixel-Art RPG & Live Memory Visualizer for LMS Distribution (macOS & Windows).
+Uncluttered, Discovery-First Top-Down 2D Pixel-Art RPG & Dynamic Memory Visualizer for Offline LMS Distribution (macOS & Windows).
 
 ## Running Offline (Zero Server Required)
 
-1. Extract the folder anywhere on macOS or Windows.
-2. Double-click `index.html` to open directly in Chrome, Edge, Safari, or Firefox over `file://`.
-3. Zero backend, zero local web server, zero external CDN dependencies, and zero external image files.
+1. Extract this folder anywhere on macOS or Windows.
+2. Double-click `index.html` directly in Chrome, Edge, Safari, or Firefox over `file://`.
+3. Zero backend, zero local server, zero external CDNs, and zero external image assets.
 
-## Included Curriculum Modules
+## V2.0 Highlights
 
-1. **Arrays (`InventoryArray.cs`)** — Fixed-capacity 6-slot inventory insertion (`O(N)` right-shift animation & contiguous hex addresses `0x00A1`+).
-2. **Linked Lists (`LinkedList.cs`)** — `Node` class traversal (`O(N)` search) and `Next` pointer splicing (`O(1)` insertion with zero shifts).
-3. **Stacks (`UndoStack.cs`)** — LIFO linked dungeon undo history (`Push` & `Pop` in constant `O(1)` time with Chronos rewind animation).
-4. **Queues (`TurnQueue.cs`)** — FIFO combat turn scheduler maintaining `head` and `tail` references (`Enqueue` & `Dequeue` in constant `O(1)` time).
-
-## Classroom Tips
-
-- Click **Run Main()** (`Ctrl+Enter` / `Cmd+Enter`) to animate execution step-by-step.
-- Click **Step** (`F10`) to single-step through C# lines while inspecting live heap addresses, pointer badges, and Big O operation counts.
-- Click **Practice TODOs** to clear the data structure method bodies for hands-on lab assignments, or **Restore Template** to reload the reference skeleton.
-- Built-in **Cycle & Null-Reference Protection** halts infinite loops after 500 steps and reports clear line-numbered diagnostics without freezing the browser tab.
+- **Discovery-First Templates (No Spoilers)**: All 4 modules (`[1] Arrays`, `[2] Linked Lists`, `[3] Stacks`, `[4] Queues`) start with clean class skeletons and empty `TODO` method bodies so students invent the loops, shifts, and pointer rewires themselves.
+- **Progressive Clues (`Need a Hint? (0/3)`)**: Collapsed by default; reveals one clue at a time only when clicked.
+- **Dynamic Structure Experimentation**: `Game.SyncInventory(target)` and `Game.Inspect(target)` introspect runtime types automatically. Students can rewrite Module 1 with their own `Node` + `LinkedList` class, pass `head` to `Game.SyncInventory(head)`, and watch the Memory Visualizer and Big O analyzer switch dynamically to pointer chains!
+- **Decluttered 3-Column Dark-Mode UI**: 65% dominant 2D pixel-art dungeon viewport with interactive treasure chest and semi-transparent `[0]..[5]` inventory pouch HUD, paired with a 35% Memory Visualizer featuring a **Show Memory Addresses** toggle (hex addresses hidden by default).
+- **Safety & Diagnostics**: Cycle and infinite-loop protection halts execution gracefully after 500 steps with line-numbered diagnostics in the Output Console.

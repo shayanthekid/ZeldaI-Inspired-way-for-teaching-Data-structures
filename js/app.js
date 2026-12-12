@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CodeQuest: C# Data Structures Edition
+   CodeQuest: C# Data Structures Edition (V2.0 — Visual & Discovery Overhaul)
    Main Application Controller
    ========================================================================== */
 
@@ -10,17 +10,16 @@ window.CodeQuest = window.CodeQuest || {};
 
     var currentModule = CQ.MODULES[0];
     var codeByModule = {};
+    var hintsRevealedByModule = {};
     var completedModules = {};
     var runner = null;
     var runTimer = null;
     var isRunning = false;
-    var stepDelayMs = 260;
+    var stepDelayMs = 240;
 
     var dungeon = null;
     var memVis = null;
     var editor = null;
-
-    // DOM elements
     var els = {};
 
     function initDomRefs() {
@@ -29,30 +28,38 @@ window.CodeQuest = window.CodeQuest || {};
         els.hudComplexity = document.getElementById('hud-complexity');
         els.hudComplexityVal = document.getElementById('hud-complexity-value');
         els.hudOpsVal = document.getElementById('hud-ops-value');
+        els.btnHowToPlay = document.getElementById('btn-how-to-play');
 
         // Left pane
-        els.missionBadge = document.getElementById('mission-badge');
+        els.missionKicker = document.getElementById('mission-kicker');
         els.missionTitle = document.getElementById('mission-title');
-        els.missionNarrative = document.getElementById('mission-narrative');
-        els.missionObjective = document.getElementById('mission-objective');
+        els.missionProblem = document.getElementById('mission-problem');
+        els.btnHintToggle = document.getElementById('btn-hint-toggle');
+        els.hintCount = document.getElementById('hint-count');
+        els.hintModal = document.getElementById('hint-modal');
+        els.hintModalTitle = document.getElementById('hint-modal-title');
+        els.hintModalCount = document.getElementById('hint-modal-count');
+        els.hintModalBody = document.getElementById('hint-modal-body');
+        els.hintEmptyMsg = document.getElementById('hint-empty-msg');
+        els.hintList = document.getElementById('hint-list');
+        els.btnNextHint = document.getElementById('btn-next-hint');
+        els.btnCloseHint = document.getElementById('btn-close-hint');
+        els.btnDoneHint = document.getElementById('btn-done-hint');
         els.checklistEl = document.getElementById('mission-checklist');
         els.checklistProgress = document.getElementById('checklist-progress');
-        els.bigoTheoryBadge = document.getElementById('bigo-theoretical-badge');
-        els.bigoTheory = document.getElementById('bigo-theoretical');
-        els.bigoObserved = document.getElementById('bigo-observed');
-        els.bigoExplanation = document.getElementById('bigo-explanation');
+
+        els.bigoCard = document.getElementById('bigo-card');
+        els.bigoBadge = document.getElementById('bigo-badge');
+        els.bigoIdleMsg = document.getElementById('bigo-idle-msg');
+        els.bigoLive = document.getElementById('bigo-live');
+        els.bigoTakeaway = document.getElementById('bigo-takeaway');
         els.statShifts = document.getElementById('stat-shifts');
         els.statHops = document.getElementById('stat-hops');
         els.statRewires = document.getElementById('stat-rewires');
         els.statAllocs = document.getElementById('stat-allocs');
-        els.statSteps = document.getElementById('stat-steps');
-        els.btnHintToggle = document.getElementById('btn-hint-toggle');
-        els.hintChevron = document.getElementById('hint-chevron');
-        els.missionHint = document.getElementById('mission-hint');
 
         // Center pane
         els.canvas = document.getElementById('dungeon-canvas');
-        els.stageActionLabel = document.getElementById('stage-action-label');
         els.victoryOverlay = document.getElementById('victory-overlay');
         els.victoryTitle = document.getElementById('victory-title');
         els.victorySubtitle = document.getElementById('victory-subtitle');
@@ -61,29 +68,33 @@ window.CodeQuest = window.CodeQuest || {};
         els.btnNextModule = document.getElementById('btn-next-module');
         els.btnDismissVictory = document.getElementById('btn-dismiss-victory');
         els.memoryViewport = document.getElementById('memory-viewport');
-        els.memLayoutType = document.getElementById('mem-layout-type');
+        els.memStructureChip = document.getElementById('mem-structure-chip');
         els.memSizeInfo = document.getElementById('mem-size-info');
-        els.memVarsInfo = document.getElementById('mem-vars-info');
+        els.toggleHexAddr = document.getElementById('toggle-hex-addr');
 
         // Right pane
         els.editorFilename = document.getElementById('editor-filename');
+        els.execLineBadge = document.getElementById('exec-line-badge');
+        els.btnResetCode = document.getElementById('btn-reset-code');
         els.btnRun = document.getElementById('btn-run');
         els.btnStep = document.getElementById('btn-step');
         els.btnReset = document.getElementById('btn-reset');
-        els.speedBtns = document.querySelectorAll('.speed-btn');
-        els.btnPracticeMode = document.getElementById('btn-practice-mode');
-        els.btnRestoreCode = document.getElementById('btn-restore-code');
+        els.speedBtns = document.querySelectorAll('.speed-pill');
         els.consoleOutput = document.getElementById('console-output');
-        els.execLineBadge = document.getElementById('exec-line-badge');
         els.btnClearConsole = document.getElementById('btn-clear-console');
+
+        // Modal
+        els.helpModal = document.getElementById('help-modal');
+        els.btnCloseHelp = document.getElementById('btn-close-help');
+        els.btnGotIt = document.getElementById('btn-got-it');
     }
 
     function drawBrandIcon() {
         if (!els.brandIcon) return;
         var ctx = els.brandIcon.getContext('2d');
         ctx.imageSmoothingEnabled = false;
-        ctx.clearRect(0, 0, 28, 28);
-        CQ.Sprites.drawSprite(ctx, 'sword', 2, 2, 24);
+        ctx.clearRect(0, 0, 26, 26);
+        CQ.Sprites.drawSprite(ctx, 'sword', 1, 1, 24);
     }
 
     function stopAutoRun() {
@@ -92,7 +103,7 @@ window.CodeQuest = window.CodeQuest || {};
             runTimer = null;
         }
         isRunning = false;
-        els.btnRun.innerHTML = '<span class="btn-icon">▶</span> Run Main()';
+        els.btnRun.innerHTML = '<span>▶</span> Run Main()';
         els.btnRun.classList.remove('is-running');
     }
 
@@ -118,33 +129,78 @@ window.CodeQuest = window.CodeQuest || {};
         els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
     }
 
-    function updateComplexityBadge(label, tone) {
-        els.hudComplexityVal.textContent = label || '—';
-        els.hudComplexity.classList.remove('complexity-o1', 'complexity-on', 'complexity-mixed', 'complexity-neutral');
-        els.hudComplexity.classList.add('complexity-' + (tone || 'neutral'));
+    /* --- Progressive Hint Popup Modal (0/3) --- */
+    function renderHintsUI() {
+        var hints = currentModule.hints || [];
+        var revealed = hintsRevealedByModule[currentModule.id] || 0;
+        var total = hints.length;
+
+        var countText = '(' + revealed + '/' + total + ')';
+        els.hintCount.textContent = countText;
+        els.hintModalCount.textContent = countText;
+        els.hintModalTitle.textContent = '💡 Hints · ' + currentModule.shortTitle;
+
+        els.hintEmptyMsg.classList.toggle('hidden', revealed > 0);
+
+        var html = '';
+        for (var i = 0; i < revealed; i++) {
+            html += '<li class="hint-item">' +
+                '<span class="hint-item-num">CLUE ' + (i + 1) + ' OF ' + total + '</span>' +
+                hints[i] +
+            '</li>';
+        }
+        els.hintList.innerHTML = html;
+
+        if (revealed >= total) {
+            els.btnNextHint.textContent = 'All Clues Revealed (' + total + '/' + total + ')';
+            els.btnNextHint.disabled = true;
+        } else {
+            els.btnNextHint.textContent = 'Reveal Clue ' + (revealed + 1) + ' of ' + total;
+            els.btnNextHint.disabled = false;
+        }
     }
 
-    function updateMetricsUI(metrics) {
+    function openHintModal() {
+        renderHintsUI();
+        els.hintModal.classList.remove('hidden');
+    }
+
+    function closeHintModal() {
+        els.hintModal.classList.add('hidden');
+    }
+
+    /* --- Neutral vs Live Big O Card & Top HUD --- */
+    function updateComplexityUI(metrics) {
         if (!metrics) {
+            // Neutral state until code runs
+            els.hudComplexityVal.textContent = 'O(?)';
+            els.hudComplexity.className = 'hud-pill complexity-pill complexity-neutral';
             els.hudOpsVal.textContent = '0';
-            els.statShifts.textContent = '0';
-            els.statHops.textContent = '0';
-            els.statRewires.textContent = '0';
-            els.statAllocs.textContent = '0';
-            els.statSteps.textContent = '0';
-            els.bigoObserved.textContent = '—';
-            updateComplexityBadge(currentModule.theoreticalBigO, currentModule.complexityClass);
+
+            els.bigoBadge.textContent = 'O(?)';
+            els.bigoBadge.className = 'bigo-badge badge-neutral';
+            els.bigoIdleMsg.classList.remove('hidden');
+            els.bigoLive.classList.add('hidden');
             return;
         }
 
+        var label = metrics.complexity || 'O(?)';
+        var tone = metrics.complexityTone || 'neutral';
+
+        els.hudComplexityVal.textContent = label;
+        els.hudComplexity.className = 'hud-pill complexity-pill complexity-' + tone;
         els.hudOpsVal.textContent = String(metrics.totalOps);
+
+        els.bigoBadge.textContent = label;
+        els.bigoBadge.className = 'bigo-badge badge-' + tone;
+        els.bigoIdleMsg.classList.add('hidden');
+        els.bigoLive.classList.remove('hidden');
+
         els.statShifts.textContent = String(metrics.arrayShifts);
         els.statHops.textContent = String(metrics.pointerHops);
         els.statRewires.textContent = String(metrics.pointerRewires);
         els.statAllocs.textContent = String(metrics.allocations);
-        els.statSteps.textContent = String(metrics.stepsExecuted);
-        els.bigoObserved.textContent = metrics.complexity || '—';
-        updateComplexityBadge(metrics.complexity || currentModule.theoreticalBigO, metrics.complexityTone || 'neutral');
+        els.bigoTakeaway.textContent = metrics.takeaway || '';
     }
 
     function renderChecklist(resultsMap) {
@@ -154,13 +210,13 @@ window.CodeQuest = window.CodeQuest || {};
 
         for (var i = 0; i < list.length; i++) {
             var item = list[i];
-            var status = resultsMap ? resultsMap[item.id] : null; // true | false | null
+            var status = resultsMap ? resultsMap[item.id] : null;
             if (status === true) passedCount++;
-            var cls = status === true ? 'check-pass' : (status === false ? 'check-fail' : 'check-pending');
+            var cls = status === true ? 'goal-pass' : (status === false ? 'goal-fail' : 'goal-pending');
             var icon = status === true ? '✓' : (status === false ? '✕' : '○');
-            html += '<li class="checklist-item ' + cls + '">' +
-                '<span class="check-icon">' + icon + '</span>' +
-                '<span class="check-label">' + item.label + '</span>' +
+            html += '<li class="goal-item ' + cls + '">' +
+                '<span class="goal-icon">' + icon + '</span>' +
+                '<span>' + item.label + '</span>' +
             '</li>';
         }
 
@@ -172,7 +228,6 @@ window.CodeQuest = window.CodeQuest || {};
         stopAutoRun();
         currentModule = CQ.getModuleById(moduleId);
 
-        // Update active tab
         for (var i = 0; i < els.tabs.length; i++) {
             var tab = els.tabs[i];
             var active = tab.getAttribute('data-module') === currentModule.id;
@@ -180,28 +235,20 @@ window.CodeQuest = window.CodeQuest || {};
             tab.setAttribute('aria-selected', active ? 'true' : 'false');
         }
 
-        // Update Left Pane
-        els.missionBadge.textContent = currentModule.badge;
+        els.missionKicker.textContent = 'MODULE ' + currentModule.number + ' · ' + currentModule.shortTitle.toUpperCase();
         els.missionTitle.textContent = currentModule.title;
-        els.missionNarrative.textContent = currentModule.narrative;
-        els.missionObjective.textContent = currentModule.objective;
-        els.bigoTheoryBadge.textContent = currentModule.theoreticalBigO;
-        els.bigoTheoryBadge.className = 'bigo-tag tag-' + currentModule.complexityClass;
-        els.bigoTheory.textContent = currentModule.theoreticalBigO;
-        els.bigoExplanation.textContent = currentModule.bigoExplanation;
-        els.missionHint.textContent = currentModule.hint;
-        els.missionHint.classList.add('hidden');
-        els.hintChevron.textContent = '▸';
-        els.btnHintToggle.setAttribute('aria-expanded', 'false');
+        els.missionProblem.textContent = currentModule.problemStatement;
 
-        // Update Editor
+        // Close hint modal on module switch & sync revealed count
+        closeHintModal();
+        renderHintsUI();
+
         els.editorFilename.textContent = currentModule.fileName;
         if (!codeByModule[currentModule.id]) {
             codeByModule[currentModule.id] = currentModule.starterCode;
         }
         editor.setValue(codeByModule[currentModule.id]);
 
-        // Reset runtime, dungeon, memory, checklist, console
         resetExecution(true);
     }
 
@@ -210,31 +257,29 @@ window.CodeQuest = window.CodeQuest || {};
         runner = null;
         editor.clearActiveLine();
         els.victoryOverlay.classList.add('hidden');
-        els.execLineBadge.textContent = 'IDLE';
-        els.execLineBadge.className = 'exec-line-badge';
-        els.stageActionLabel.textContent = 'READY — PRESS RUN MAIN() OR STEP';
+        els.execLineBadge.textContent = 'Ready';
+        els.execLineBadge.className = 'line-indicator';
 
         dungeon.resetState(currentModule.id);
-        memVis.render(currentModule.initialMemory, currentModule);
-        updateMetricsUI(null);
+        memVis.render(currentModule.initialMemory);
+        updateComplexityUI(null);
         renderChecklist(null);
 
         if (clearLog) {
             clearConsole();
-            appendConsole('info', 'Loaded ' + currentModule.fileName + ' (' + currentModule.title + '). Press Run Main() or Step to execute.');
+            appendConsole('info', 'Loaded ' + currentModule.fileName + '. Implement the TODOs and press Run Main() or Step.');
         } else {
-            appendConsole('info', 'Runtime state reset. Ready for next run.');
+            appendConsole('info', 'Execution reset.');
         }
     }
 
     function ensureRunner() {
         if (runner && !runner.isDone()) return true;
 
-        // Fresh compile & reset visual stage
         els.victoryOverlay.classList.add('hidden');
         dungeon.resetState(currentModule.id);
-        memVis.render(currentModule.initialMemory, currentModule);
-        updateMetricsUI(null);
+        memVis.render(currentModule.initialMemory);
+        updateComplexityUI(null);
         renderChecklist(null);
         clearConsole();
 
@@ -245,9 +290,8 @@ window.CodeQuest = window.CodeQuest || {};
         if (runner.compileError) {
             var err = runner.compileError;
             editor.setActiveLine(err.line, true);
-            els.execLineBadge.textContent = 'COMPILE ERR L' + err.line;
-            els.execLineBadge.className = 'exec-line-badge badge-error';
-            els.stageActionLabel.textContent = 'COMPILE ERROR ON LINE ' + err.line;
+            els.execLineBadge.textContent = 'Error L' + err.line;
+            els.execLineBadge.className = 'line-indicator is-error';
             appendConsole('error', err.kind + ' (Line ' + err.line + '): ' + err.message);
             runner = null;
             return false;
@@ -272,14 +316,13 @@ window.CodeQuest = window.CodeQuest || {};
         var isErr = step.kind === 'error';
 
         editor.setActiveLine(step.line, isErr);
-        els.execLineBadge.textContent = isErr ? ('ERR · LINE ' + step.line) : ('LINE ' + step.line);
-        els.execLineBadge.className = 'exec-line-badge ' + (isErr ? 'badge-error' : 'badge-running');
+        els.execLineBadge.textContent = isErr ? ('Error L' + step.line) : ('Line ' + step.line);
+        els.execLineBadge.className = 'line-indicator ' + (isErr ? 'is-error' : 'is-running');
 
-        updateMetricsUI(step.metrics);
-        memVis.render(step.memoryState, currentModule);
+        updateComplexityUI(step.metrics);
+        memVis.render(step.memoryState);
         dungeon.handleStepEvent(step);
 
-        // Log to console
         var logKind = step.kind;
         if (logKind === 'array_shift' || logKind === 'array_write') logKind = 'mutation';
         else if (logKind === 'pointer_write' || logKind === 'pointer_hop' || logKind === 'alloc') logKind = 'pointer';
@@ -287,23 +330,22 @@ window.CodeQuest = window.CodeQuest || {};
         else if (logKind === 'complete') logKind = 'summary';
 
         appendConsole(logKind, step.message, step.kind === 'error' || step.kind === 'complete' ? null : step.stepNumber);
-        els.stageActionLabel.textContent = step.message.slice(0, 68);
 
         if (isErr) {
             stopAutoRun();
-            evaluateModuleCompletion(true);
+            evaluateOutcome(true);
             return;
         }
 
         if (step.kind === 'complete' || runner.isDone()) {
             stopAutoRun();
-            els.execLineBadge.textContent = 'DONE';
-            els.execLineBadge.className = 'exec-line-badge badge-done';
-            evaluateModuleCompletion(false);
+            els.execLineBadge.textContent = 'Done';
+            els.execLineBadge.className = 'line-indicator is-done';
+            evaluateOutcome(false);
         }
     }
 
-    function evaluateModuleCompletion(hadError) {
+    function evaluateOutcome(hadError) {
         if (!runner) return;
         var finalRes = runner.getResult();
         var resultsMap = {};
@@ -326,63 +368,53 @@ window.CodeQuest = window.CodeQuest || {};
         renderChecklist(resultsMap);
 
         var m = finalRes.metrics;
-        appendConsole(
-            'summary',
-            'Big O Summary → Measured: ' + m.complexity + ' (Theoretical: ' + currentModule.theoreticalBigO + ') | ' +
-            'Ops: ' + m.totalOps + ', Shifts: ' + m.arrayShifts + ', Hops: ' + m.pointerHops + ', Rewires: ' + m.pointerRewires
-        );
+        updateComplexityUI(m);
+        appendConsole('summary', m.takeaway);
 
         if (allPassed) {
             completedModules[currentModule.id] = true;
-            var statusDot = document.getElementById('status-' + currentModule.id);
-            if (statusDot) {
-                statusDot.classList.add('done');
-                statusDot.textContent = '✓';
-                statusDot.title = 'Completed';
+            var checkEl = document.getElementById('status-' + currentModule.id);
+            if (checkEl) {
+                checkEl.classList.add('done');
+                checkEl.textContent = '✓';
             }
 
-            appendConsole('victory', '★ ALL ASSERTIONS PASSED! ' + currentModule.victoryTitle);
-            els.stageActionLabel.textContent = '★ QUEST COMPLETE — ' + m.complexity;
+            appendConsole('victory', '★ Mini Goals complete! ' + currentModule.victoryTitle);
             dungeon.triggerVictory();
 
-            // Show Victory Banner after brief celebration beat
             els.victoryTitle.textContent = currentModule.victoryTitle;
-            els.victorySubtitle.textContent = currentModule.victorySubtitle;
-            els.victoryBigo.textContent = 'BIG O: ' + m.complexity;
-            els.victoryBigo.className = 'victory-bigo-badge tag-' + (m.complexityTone || currentModule.complexityClass);
-            els.victoryOps.textContent = m.totalOps + ' OPS';
+            els.victorySubtitle.textContent = m.takeaway;
+            els.victoryBigo.textContent = 'Time: ' + m.complexity;
+            els.victoryBigo.className = 'victory-pill badge-' + (m.complexityTone || 'o1');
+            els.victoryOps.textContent = m.totalOps + ' Ops';
 
-            var nextIdx = (currentModule.number) % CQ.MODULES.length;
+            var nextIdx = currentModule.number % CQ.MODULES.length;
             var nextMod = CQ.MODULES[nextIdx];
             els.btnNextModule.textContent = currentModule.number < CQ.MODULES.length
-                ? ('Next: ' + nextMod.number + '. ' + nextMod.shortTitle + ' →')
-                : 'Replay Module 1 →';
+                ? ('Next: [' + nextMod.number + '] ' + nextMod.shortTitle + ' →')
+                : 'Replay [1] Arrays →';
 
             setTimeout(function () {
                 if (runner && runner.isDone()) {
                     els.victoryOverlay.classList.remove('hidden');
                 }
-            }, 550);
+            }, 500);
         } else if (!hadError) {
-            appendConsole('error', 'Some checklist assertions did not pass. Review the Left Pane checklist and try again!');
-            els.stageActionLabel.textContent = 'CHECKLIST INCOMPLETE — CHECK LEFT PANE';
+            appendConsole('info', 'Not quite there yet — check the Mini Goals on the left or reveal a hint!');
         }
     }
 
     function toggleRunMain() {
         if (isRunning) {
             stopAutoRun();
-            els.stageActionLabel.textContent = 'PAUSED — CLICK STEP OR RUN MAIN()';
             return;
         }
-
         if (!ensureRunner()) return;
 
         isRunning = true;
-        els.btnRun.innerHTML = '<span class="btn-icon">⏸</span> Pause';
+        els.btnRun.innerHTML = '<span>⏸</span> Pause';
         els.btnRun.classList.add('is-running');
 
-        // Immediately execute first step, then interval
         executeSingleStep();
         if (isRunning && runner && !runner.isDone()) {
             runTimer = setInterval(function () {
@@ -392,18 +424,22 @@ window.CodeQuest = window.CodeQuest || {};
         }
     }
 
+    function openHelpModal() {
+        els.helpModal.classList.remove('hidden');
+    }
+
+    function closeHelpModal() {
+        els.helpModal.classList.add('hidden');
+    }
+
     function bindUIEvents() {
-        // Module Tabs
         for (var i = 0; i < els.tabs.length; i++) {
             els.tabs[i].addEventListener('click', function () {
                 var id = this.getAttribute('data-module');
-                if (id && id !== currentModule.id) {
-                    loadModule(id);
-                }
+                if (id && id !== currentModule.id) loadModule(id);
             });
         }
 
-        // Action Buttons
         els.btnRun.addEventListener('click', toggleRunMain);
         els.btnStep.addEventListener('click', function () {
             if (isRunning) stopAutoRun();
@@ -413,12 +449,18 @@ window.CodeQuest = window.CodeQuest || {};
             resetExecution(false);
         });
 
-        // Speed Buttons
+        els.btnResetCode.addEventListener('click', function () {
+            codeByModule[currentModule.id] = currentModule.starterCode;
+            editor.setValue(currentModule.starterCode);
+            resetExecution(true);
+            appendConsole('info', 'Starter template restored.');
+        });
+
         for (var s = 0; s < els.speedBtns.length; s++) {
             els.speedBtns[s].addEventListener('click', function () {
                 for (var k = 0; k < els.speedBtns.length; k++) els.speedBtns[k].classList.remove('active');
                 this.classList.add('active');
-                stepDelayMs = Number(this.getAttribute('data-speed')) || 260;
+                stepDelayMs = Number(this.getAttribute('data-speed')) || 240;
                 if (isRunning) {
                     clearInterval(runTimer);
                     runTimer = setInterval(function () {
@@ -428,32 +470,33 @@ window.CodeQuest = window.CodeQuest || {};
             });
         }
 
-        // Practice Mode / Restore Starter Template
-        els.btnPracticeMode.addEventListener('click', function () {
-            codeByModule[currentModule.id] = currentModule.practiceCode;
-            editor.setValue(currentModule.practiceCode);
-            resetExecution(true);
-            appendConsole('info', 'Practice TODO mode enabled — implement the missing C# logic and run!');
+        // Progressive Hint Popup Modal
+        els.btnHintToggle.addEventListener('click', openHintModal);
+        els.btnCloseHint.addEventListener('click', closeHintModal);
+        els.btnDoneHint.addEventListener('click', closeHintModal);
+        els.hintModal.addEventListener('click', function (e) {
+            if (e.target === els.hintModal) closeHintModal();
         });
 
-        els.btnRestoreCode.addEventListener('click', function () {
-            codeByModule[currentModule.id] = currentModule.starterCode;
-            editor.setValue(currentModule.starterCode);
-            resetExecution(true);
-            appendConsole('info', 'Restored starter C# template for ' + currentModule.fileName + '.');
+        els.btnNextHint.addEventListener('click', function () {
+            var cur = hintsRevealedByModule[currentModule.id] || 0;
+            if (cur < currentModule.hints.length) {
+                hintsRevealedByModule[currentModule.id] = cur + 1;
+                renderHintsUI();
+                els.hintModalBody.scrollTop = els.hintModalBody.scrollHeight;
+            }
+        });
+
+        // Show Memory Addresses Toggle (hidden by default)
+        els.toggleHexAddr.checked = false;
+        els.toggleHexAddr.addEventListener('change', function () {
+            memVis.setShowAddresses(this.checked);
         });
 
         // Console Clear
         els.btnClearConsole.addEventListener('click', clearConsole);
 
-        // Hint Drawer
-        els.btnHintToggle.addEventListener('click', function () {
-            var isHidden = els.missionHint.classList.toggle('hidden');
-            els.hintChevron.textContent = isHidden ? '▸' : '▾';
-            els.btnHintToggle.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
-        });
-
-        // Victory Actions
+        // Victory Overlay
         els.btnDismissVictory.addEventListener('click', function () {
             els.victoryOverlay.classList.add('hidden');
         });
@@ -462,8 +505,26 @@ window.CodeQuest = window.CodeQuest || {};
             loadModule(CQ.MODULES[nextIdx].id);
         });
 
-        // Keyboard Shortcuts
+        // How to Play Modal
+        els.btnHowToPlay.addEventListener('click', openHelpModal);
+        els.btnCloseHelp.addEventListener('click', closeHelpModal);
+        els.btnGotIt.addEventListener('click', closeHelpModal);
+        els.helpModal.addEventListener('click', function (e) {
+            if (e.target === els.helpModal) closeHelpModal();
+        });
+
+        // Keyboard shortcuts
         document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                if (!els.hintModal.classList.contains('hidden')) {
+                    closeHintModal();
+                    return;
+                }
+                if (!els.helpModal.classList.contains('hidden')) {
+                    closeHelpModal();
+                    return;
+                }
+            }
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault();
                 toggleRunMain();
@@ -482,9 +543,8 @@ window.CodeQuest = window.CodeQuest || {};
         dungeon = new CQ.DungeonRenderer(els.canvas);
         memVis = new CQ.MemoryVisualizer(
             els.memoryViewport,
-            els.memLayoutType,
-            els.memSizeInfo,
-            els.memVarsInfo
+            els.memStructureChip,
+            els.memSizeInfo
         );
         editor = new CQ.CSharpEditor({
             textarea: document.getElementById('code-textarea'),

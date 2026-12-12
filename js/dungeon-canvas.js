@@ -1,6 +1,8 @@
 /* ==========================================================================
-   CodeQuest: C# Data Structures Edition
-   2D Top-Down Pixel-Art RPG Dungeon Canvas Engine
+   CodeQuest: C# Data Structures Edition (V2.0)
+   Expansive 2D Top-Down Pixel-Art RPG Dungeon Viewport
+   Features interactive treasure chest, semi-transparent inventory pouch HUD,
+   and dynamic runtime adaptation (Array vs Linked Pointer Chain)
    ========================================================================== */
 
 window.CodeQuest = window.CodeQuest || {};
@@ -8,8 +10,8 @@ window.CodeQuest = window.CodeQuest || {};
 (function (CQ) {
     'use strict';
 
-    var W = 640;
-    var H = 360;
+    var W = 704;
+    var H = 416;
 
     function DungeonRenderer(canvas) {
         this.canvas = canvas;
@@ -17,49 +19,79 @@ window.CodeQuest = window.CodeQuest || {};
         this.ctx.imageSmoothingEnabled = false;
 
         this.moduleId = 'arrays';
+        this.visualMode = 'array'; // dynamically adapts to 'array' | 'linkedlist' | 'stack' | 'queue'
         this.time = 0;
         this.lastFrame = performance.now();
         this.particles = [];
         this.floatingTexts = [];
         this.shakeTimer = 0;
+        this.chestBounce = 0;
+        this.chestBounds = { x: 454, y: 162, w: 56, h: 56 };
 
         this.resetState('arrays');
+        this._bindCanvasClick();
         this._loop = this._loop.bind(this);
         requestAnimationFrame(this._loop);
     }
 
+    DungeonRenderer.prototype._bindCanvasClick = function () {
+        var self = this;
+        this.canvas.addEventListener('click', function (e) {
+            var rect = self.canvas.getBoundingClientRect();
+            var scaleX = W / rect.width;
+            var scaleY = H / rect.height;
+            var mx = (e.clientX - rect.left) * scaleX;
+            var my = (e.clientY - rect.top) * scaleY;
+            var b = self.chestBounds;
+            if (b && mx >= b.x - 10 && mx <= b.x + b.w + 10 && my >= b.y - 10 && my <= b.y + b.h + 10) {
+                self.chestBounce = 1.0;
+                self.spawnParticles(b.x + b.w / 2, b.y + 18, '#fbbf24', 14, 2.2);
+                var msg = self.moduleId === 'arrays'
+                    ? 'Chest: Hookshot! Insert at [2]'
+                    : (self.moduleId === 'linkedlist'
+                        ? 'Chest: Hookshot! Link after Sword'
+                        : (self.moduleId === 'stacks'
+                            ? 'Cursed Chest! Pop() to rewind'
+                            : 'Victory Chest! Win in FIFO order'));
+                self.spawnText(b.x + b.w / 2, b.y - 10, msg, '#fbbf24');
+            }
+        });
+    };
+
     DungeonRenderer.prototype.resetState = function (moduleId) {
         this.moduleId = moduleId;
+        this.visualMode = moduleId === 'arrays' ? 'array' : moduleId;
         this.particles = [];
         this.floatingTexts = [];
         this.shakeTimer = 0;
+        this.chestBounce = 0;
         this.victory = false;
         this.victoryTimer = 0;
         this.hookshotProgress = 0;
         this.chestOpen = false;
         this.errorFlash = 0;
 
-        // Module 1: Arrays state
+        // Module 1: Inventory Pouch
         this.hotbar = ['Sword', 'Shield', 'Potion', 'Bomb', null, null];
-        this.shiftAnim = null; // { fromIdx, toIdx, item, t }
-        this.insertAnim = null; // { idx, item, t }
+        this.shiftAnim = null;
+        this.insertAnim = null;
 
-        // Module 2: Linked List state
-        this.chainItems = []; // [{ value, addr }]
+        // Linked List chain
+        this.chainItems = [];
         this.detachedItem = null;
         this.cursorAddr = null;
         this.spliceFlash = 0;
 
-        // Module 3: Stack state
-        this.heroPos = { x: 200, y: 235 };
-        this.heroTarget = { x: 200, y: 235 };
-        this.blockPos = { x: 300, y: 175 };
-        this.blockTarget = { x: 300, y: 175 };
+        // Stack room
+        this.heroPos = { x: 204, y: 256 };
+        this.heroTarget = { x: 204, y: 256 };
+        this.blockPos = { x: 320, y: 192 };
+        this.blockTarget = { x: 320, y: 192 };
         this.stackActions = [];
         this.rewindSwirl = 0;
         this.ghostTrail = [];
 
-        // Module 4: Queue state
+        // Queue arena
         this.combatQueue = [];
         this.activeAttacker = null;
         this.attackAnim = 0;
@@ -67,17 +99,13 @@ window.CodeQuest = window.CodeQuest || {};
         this.enemyHitFlash = 0;
 
         if (moduleId === 'arrays') {
-            this.heroPos = { x: 168, y: 154 };
+            this.chestBounds = { x: 454, y: 162, w: 56, h: 56 };
         } else if (moduleId === 'linkedlist') {
-            this.heroPos = { x: 76, y: 154 };
+            this.chestBounds = { x: 590, y: 176, w: 52, h: 52 };
         } else if (moduleId === 'stacks') {
-            this.heroPos = { x: 180, y: 236 };
-            this.heroTarget = { x: 180, y: 236 };
-            this.blockPos = { x: 292, y: 176 };
-            this.blockTarget = { x: 292, y: 176 };
+            this.chestBounds = { x: 496, y: 188, w: 54, h: 54 };
         } else if (moduleId === 'queues') {
-            this.heroPos = { x: 146, y: 174 };
-            this.heroTarget = { x: 146, y: 174 };
+            this.chestBounds = { x: 328, y: 98, w: 48, h: 48 };
         }
     };
 
@@ -117,12 +145,12 @@ window.CodeQuest = window.CodeQuest || {};
         this.hookshotProgress = 0;
 
         var colors = ['#fbbf24', '#22c55e', '#38bdf8', '#f8fafc', '#a855f7'];
-        for (var i = 0; i < 45; i++) {
+        for (var i = 0; i < 48; i++) {
             this.particles.push({
-                x: 120 + Math.random() * 400,
-                y: 80 + Math.random() * 140,
-                vx: (Math.random() - 0.5) * 3.5,
-                vy: -1.5 - Math.random() * 2.5,
+                x: 130 + Math.random() * 440,
+                y: 90 + Math.random() * 160,
+                vx: (Math.random() - 0.5) * 3.8,
+                vy: -1.6 - Math.random() * 2.6,
                 size: 4,
                 color: colors[i % colors.length],
                 life: 1.4,
@@ -136,16 +164,26 @@ window.CodeQuest = window.CodeQuest || {};
         var ev = step.gameEvent;
         var mem = step.memoryState;
 
-        // Always sync linked-list / stack / queue visual lists with memory snapshot
+        // Dynamically adapt dungeon visuals to whatever data structure the student coded!
         if (mem) {
             if (mem.kind === 'array' && mem.slots) {
+                this.visualMode = 'array';
                 this.hotbar = mem.slots.map(function (s) { return s.value; });
             } else if (mem.kind === 'linkedlist') {
+                this.visualMode = 'linkedlist';
                 this.chainItems = mem.nodes.map(function (n) { return { value: n.value, addr: n.addr, badges: n.badges }; });
                 this.detachedItem = mem.detachedNodes.length > 0 ? mem.detachedNodes[0] : null;
+                // Also mirror into pouch HUD when experimenting in Module 1
+                if (this.moduleId === 'arrays') {
+                    var padded = mem.nodes.map(function (n) { return n.value; }).slice(0, 6);
+                    while (padded.length < 6) padded.push(null);
+                    this.hotbar = padded;
+                }
             } else if (mem.kind === 'stack') {
+                this.visualMode = 'stack';
                 this.stackActions = mem.nodes.map(function (n) { return n.value; });
             } else if (mem.kind === 'queue') {
+                this.visualMode = 'queue';
                 this.combatQueue = mem.nodes.map(function (n) { return n.value; });
             }
         }
@@ -155,92 +193,99 @@ window.CodeQuest = window.CodeQuest || {};
         switch (ev.type) {
             case 'array_shift': {
                 this.shiftAnim = { fromIdx: ev.fromIndex, toIdx: ev.toIndex, item: ev.item, t: 0 };
-                var sx = this._hotbarSlotX(ev.toIndex) + 26;
-                var sy = 282;
-                this.spawnParticles(sx, sy, '#f59e0b', 10, 2.0);
-                this.spawnText(sx, sy - 20, 'SHIFT →', '#f59e0b');
+                var sx = this._hotbarSlotX(ev.toIndex) + 34;
+                this.spawnParticles(sx, 336, '#f59e0b', 10, 2.0);
+                this.spawnText(sx, 304, 'SHIFT →', '#f59e0b');
                 break;
             }
             case 'array_insert': {
                 this.chestOpen = true;
                 this.insertAnim = { idx: ev.index, item: ev.item, t: 0 };
-                var ix = this._hotbarSlotX(ev.index) + 26;
-                this.spawnParticles(ix, 278, '#22c55e', 18, 2.8);
-                this.spawnText(ix, 250, '+ ' + ev.item, '#22c55e');
+                var ix = this._hotbarSlotX(ev.index) + 34;
+                this.spawnParticles(ix, 332, '#22c55e', 18, 2.8);
+                this.spawnText(ix, 298, '+ ' + ev.item, '#22c55e');
                 break;
             }
             case 'sync_inventory': {
-                this.hotbar = ev.items.slice();
                 this.chestOpen = true;
-                this.spawnParticles(320, 282, '#38bdf8', 16, 2.5);
-                this.spawnText(320, 232, 'INVENTORY SYNCED!', '#38bdf8');
+                if (ev.mode === 'linked') {
+                    this.visualMode = 'linkedlist';
+                    this.spliceFlash = 1.0;
+                    this.spawnParticles(W / 2, 200, '#38bdf8', 20, 2.6);
+                    this.spawnText(W / 2, 136, 'LINKED INVENTORY SYNCED!', '#38bdf8');
+                } else {
+                    this.visualMode = 'array';
+                    this.hotbar = ev.items.slice();
+                    this.spawnParticles(W / 2, 330, '#38bdf8', 18, 2.5);
+                    this.spawnText(W / 2, 282, 'INVENTORY SYNCED!', '#38bdf8');
+                }
                 break;
             }
             case 'node_alloc': {
-                if (this.moduleId === 'linkedlist') {
-                    this.spawnParticles(320, 108, '#a855f7', 12, 2.0);
-                    this.spawnText(320, 86, 'new Node("' + ev.value + '")', '#c084fc');
+                if (this.visualMode === 'linkedlist') {
+                    this.spawnParticles(W / 2, 118, '#a855f7', 12, 2.0);
+                    this.spawnText(W / 2, 92, 'new ' + (ev.className || 'Node') + '("' + ev.value + '")', '#c084fc');
                 }
                 break;
             }
             case 'pointer_hop': {
                 this.cursorAddr = ev.toAddr;
-                this.spawnText(320, 128, 'HOP → O(N)', '#f59e0b');
+                this.spawnText(W / 2, 134, 'HOP → O(N)', '#f59e0b');
                 break;
             }
             case 'pointer_rewire': {
                 this.spliceFlash = 1.0;
-                this.spawnParticles(300, 182, '#22c55e', 14, 2.4);
-                this.spawnText(300, 146, 'REWIRE O(1)', '#22c55e');
+                this.spawnParticles(W / 2, 204, '#22c55e', 14, 2.4);
+                this.spawnText(W / 2, 158, 'REWIRE O(1)', '#22c55e');
                 break;
             }
             case 'render_linked_list': {
                 this.chestOpen = true;
                 this.spliceFlash = 1.0;
-                this.spawnParticles(320, 180, '#fbbf24', 20, 2.8);
-                this.spawnText(320, 125, 'QUEST CHAIN SYNCED!', '#fbbf24');
+                this.spawnParticles(W / 2, 204, '#fbbf24', 20, 2.8);
+                this.spawnText(W / 2, 136, 'CHAIN SYNCED!', '#fbbf24');
                 break;
             }
             case 'stack_push': {
                 var act = String(ev.action || '');
-                this.ghostTrail.push({ x: this.heroPos.x, y: this.heroPos.y, alpha: 0.7 });
+                this.ghostTrail.push({ x: this.heroPos.x, y: this.heroPos.y });
                 if (act.toLowerCase().indexOf('north') !== -1) {
-                    this.heroTarget = { x: 180, y: 176 };
-                    this.spawnText(180, 148, 'PUSH: Move North', '#38bdf8');
+                    this.heroTarget = { x: 204, y: 192 };
+                    this.spawnText(204, 160, 'PUSH: Move North', '#38bdf8');
                 } else if (act.toLowerCase().indexOf('block') !== -1) {
-                    this.heroTarget = { x: 248, y: 176 };
-                    this.blockTarget = { x: 344, y: 176 };
-                    this.spawnParticles(320, 198, '#94a3b8', 10, 1.8);
-                    this.spawnText(290, 142, 'PUSH: Push Block', '#38bdf8');
+                    this.heroTarget = { x: 274, y: 192 };
+                    this.blockTarget = { x: 378, y: 192 };
+                    this.spawnParticles(350, 214, '#94a3b8', 10, 1.8);
+                    this.spawnText(320, 156, 'PUSH: Push Block', '#38bdf8');
                 } else if (act.toLowerCase().indexOf('chest') !== -1) {
-                    this.heroTarget = { x: 400, y: 176 };
+                    this.heroTarget = { x: 438, y: 192 };
                     this.chestOpen = true;
-                    this.spawnParticles(458, 176, '#fbbf24', 14, 2.2);
-                    this.spawnText(420, 134, 'PUSH: Open Chest', '#fbbf24');
+                    this.spawnParticles(520, 198, '#fbbf24', 14, 2.2);
+                    this.spawnText(462, 150, 'PUSH: Open Chest', '#fbbf24');
                 }
                 break;
             }
             case 'stack_pop': {
                 this.rewindSwirl = 1.0;
-                this.spawnParticles(this.heroPos.x + 24, this.heroPos.y + 24, '#a855f7', 16, 2.4);
-                this.spawnText(this.heroPos.x + 24, this.heroPos.y - 10, 'POP O(1)', '#c084fc');
+                this.spawnParticles(this.heroPos.x + 26, this.heroPos.y + 26, '#a855f7', 16, 2.4);
+                this.spawnText(this.heroPos.x + 26, this.heroPos.y - 12, 'POP O(1)', '#c084fc');
                 break;
             }
             case 'rewind_action': {
                 this.rewindSwirl = 1.3;
                 this.chestOpen = false;
-                this.heroTarget = { x: 248, y: 176 };
-                this.spawnParticles(360, 185, '#38bdf8', 22, 3.0);
-                this.spawnText(330, 128, '⏪ REWOUND: ' + ev.action + ' (O(1))', '#22c55e');
+                this.heroTarget = { x: 274, y: 192 };
+                this.spawnParticles(380, 200, '#38bdf8', 22, 3.0);
+                this.spawnText(W / 2, 134, '⏪ REWOUND: ' + ev.action + ' (O(1))', '#22c55e');
                 break;
             }
             case 'queue_enqueue': {
-                this.spawnParticles(320, 290, '#38bdf8', 10, 2.0);
-                this.spawnText(320, 260, 'ENQUEUE: ' + ev.unit + ' (O(1))', '#38bdf8');
+                this.spawnParticles(W / 2, 340, '#38bdf8', 10, 2.0);
+                this.spawnText(W / 2, 298, 'ENQUEUE: ' + ev.unit + ' (O(1))', '#38bdf8');
                 break;
             }
             case 'queue_dequeue': {
-                this.spawnText(170, 255, 'DEQUEUE: ' + ev.unit + ' (O(1))', '#22c55e');
+                this.spawnText(190, 296, 'DEQUEUE: ' + ev.unit + ' (O(1))', '#22c55e');
                 break;
             }
             case 'execute_turn': {
@@ -249,24 +294,26 @@ window.CodeQuest = window.CodeQuest || {};
                 this.slashFlash = 1.0;
                 this.enemyHitFlash = 1.0;
                 this.shakeTimer = 0.35;
-                this.spawnParticles(408, 180, '#fbbf24', 20, 3.2);
-                this.spawnParticles(408, 180, '#ef4444', 10, 2.5);
-                this.spawnText(320, 122, '⚔ ' + ev.unit + ' STRIKES! (FIFO O(1))', '#fbbf24');
+                this.spawnParticles(450, 204, '#fbbf24', 20, 3.2);
+                this.spawnParticles(450, 204, '#ef4444', 10, 2.5);
+                this.spawnText(W / 2, 132, '⚔ ' + ev.unit + ' STRIKES! (FIFO O(1))', '#fbbf24');
                 break;
             }
             case 'error': {
                 this.errorFlash = 1.0;
                 this.shakeTimer = 0.4;
-                this.spawnText(320, 160, '⚠ RUNTIME HALTED', '#ef4444');
+                this.spawnText(W / 2, 180, '⚠ EXECUTION HALTED', '#ef4444');
                 break;
             }
         }
     };
 
     DungeonRenderer.prototype._hotbarSlotX = function (idx) {
-        var totalW = 6 * 64 + 5 * 10;
+        var slotW = 74;
+        var gap = 10;
+        var totalW = 6 * slotW + 5 * gap;
         var startX = Math.floor((W - totalW) / 2);
-        return startX + idx * 74;
+        return startX + idx * (slotW + gap);
     };
 
     DungeonRenderer.prototype._loop = function (now) {
@@ -280,7 +327,6 @@ window.CodeQuest = window.CodeQuest || {};
     };
 
     DungeonRenderer.prototype._update = function (dt) {
-        // Smooth hero & block interpolation
         this.heroPos.x += (this.heroTarget.x - this.heroPos.x) * Math.min(1, dt * 8);
         this.heroPos.y += (this.heroTarget.y - this.heroPos.y) * Math.min(1, dt * 8);
         this.blockPos.x += (this.blockTarget.x - this.blockPos.x) * Math.min(1, dt * 8);
@@ -294,6 +340,7 @@ window.CodeQuest = window.CodeQuest || {};
             this.insertAnim.t += dt * 2.5;
             if (this.insertAnim.t >= 1) this.insertAnim = null;
         }
+        if (this.chestBounce > 0) this.chestBounce = Math.max(0, this.chestBounce - dt * 3.5);
         if (this.spliceFlash > 0) this.spliceFlash = Math.max(0, this.spliceFlash - dt * 1.4);
         if (this.rewindSwirl > 0) this.rewindSwirl = Math.max(0, this.rewindSwirl - dt * 1.1);
         if (this.attackAnim > 0) this.attackAnim = Math.max(0, this.attackAnim - dt * 1.6);
@@ -307,7 +354,6 @@ window.CodeQuest = window.CodeQuest || {};
             this.hookshotProgress = Math.min(1, this.victoryTimer * 2.2);
         }
 
-        // Particles
         for (var i = this.particles.length - 1; i >= 0; i--) {
             var p = this.particles[i];
             p.x += p.vx;
@@ -317,11 +363,10 @@ window.CodeQuest = window.CodeQuest || {};
             if (p.life <= 0) this.particles.splice(i, 1);
         }
 
-        // Floating texts
         for (var j = this.floatingTexts.length - 1; j >= 0; j--) {
             var ft = this.floatingTexts[j];
-            ft.y -= dt * 28;
-            ft.life -= dt * 0.72;
+            ft.y -= dt * 26;
+            ft.life -= dt * 0.68;
             if (ft.life <= 0) this.floatingTexts.splice(j, 1);
         }
     };
@@ -337,18 +382,16 @@ window.CodeQuest = window.CodeQuest || {};
 
         this._drawDungeonRoom(ctx);
 
-        if (this.moduleId === 'arrays') this._drawArraysScene(ctx);
-        else if (this.moduleId === 'linkedlist') this._drawLinkedListScene(ctx);
-        else if (this.moduleId === 'stacks') this._drawStacksScene(ctx);
-        else if (this.moduleId === 'queues') this._drawQueuesScene(ctx);
+        if (this.visualMode === 'array') this._drawArraysScene(ctx);
+        else if (this.visualMode === 'linkedlist') this._drawLinkedListScene(ctx);
+        else if (this.visualMode === 'stack') this._drawStacksScene(ctx);
+        else if (this.visualMode === 'queue') this._drawQueuesScene(ctx);
 
-        // Error flash overlay
         if (this.errorFlash > 0) {
-            ctx.fillStyle = 'rgba(239, 68, 68, ' + (this.errorFlash * 0.25) + ')';
+            ctx.fillStyle = 'rgba(239, 68, 68, ' + (this.errorFlash * 0.24) + ')';
             ctx.fillRect(0, 0, W, H);
         }
 
-        // Particles
         for (var i = 0; i < this.particles.length; i++) {
             var p = this.particles[i];
             ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
@@ -357,7 +400,6 @@ window.CodeQuest = window.CodeQuest || {};
         }
         ctx.globalAlpha = 1;
 
-        // Floating texts
         ctx.font = 'bold 13px Consolas, Monaco, monospace';
         ctx.textAlign = 'center';
         for (var j = 0; j < this.floatingTexts.length; j++) {
@@ -374,110 +416,177 @@ window.CodeQuest = window.CodeQuest || {};
     };
 
     DungeonRenderer.prototype._drawDungeonRoom = function (ctx) {
-        // Outer obsidian void
-        ctx.fillStyle = '#0c101a';
+        ctx.fillStyle = '#0b0f18';
         ctx.fillRect(0, 0, W, H);
 
-        // Top & side stone brick walls
-        var wallH = 68;
-        ctx.fillStyle = '#1e2638';
-        ctx.fillRect(24, 14, W - 48, wallH);
+        // Stone brick wall
+        var wallH = 74;
+        ctx.fillStyle = '#1e273a';
+        ctx.fillRect(20, 14, W - 40, wallH);
 
-        // Brick lines
         ctx.fillStyle = '#121826';
-        for (var wy = 14; wy < 14 + wallH; wy += 17) {
-            ctx.fillRect(24, wy, W - 48, 2);
-            var offset = ((wy - 14) / 17) % 2 === 0 ? 0 : 18;
-            for (var wx = 24 + offset; wx < W - 24; wx += 36) {
-                ctx.fillRect(wx, wy, 2, 17);
+        for (var wy = 14; wy < 14 + wallH; wy += 18) {
+            ctx.fillRect(20, wy, W - 40, 2);
+            var offset = ((wy - 14) / 18) % 2 === 0 ? 0 : 20;
+            for (var wx = 20 + offset; wx < W - 20; wx += 40) {
+                ctx.fillRect(wx, wy, 2, 18);
             }
         }
 
-        // Wall trim & top archway
+        // Wall baseboard
         ctx.fillStyle = '#334155';
-        ctx.fillRect(24, 14 + wallH - 4, W - 48, 4);
+        ctx.fillRect(20, 14 + wallH - 4, W - 40, 4);
 
-        // Center dungeon arch
-        ctx.fillStyle = '#0b0f18';
-        ctx.fillRect(W / 2 - 36, 26, 72, wallH - 12);
+        // Center stone doorway arch
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(W / 2 - 42, 24, 84, wallH - 10);
         ctx.strokeStyle = '#475569';
         ctx.lineWidth = 3;
-        ctx.strokeRect(W / 2 - 36, 26, 72, wallH - 12);
+        ctx.strokeRect(W / 2 - 42, 24, 84, wallH - 10);
 
-        // Stone tiled dungeon floor
+        // Checkerboard pixel stone floor
         var tileSize = 32;
-        var floorTop = 82;
-        var floorBottom = H - 20;
+        var floorTop = 88;
+        var floorBottom = H - 18;
         for (var ty = floorTop; ty < floorBottom; ty += tileSize) {
-            for (var tx = 24; tx < W - 24; tx += tileSize) {
+            for (var tx = 20; tx < W - 20; tx += tileSize) {
                 var checker = (((tx / tileSize) | 0) + ((ty / tileSize) | 0)) % 2 === 0;
-                ctx.fillStyle = checker ? '#192131' : '#161d2b';
+                ctx.fillStyle = checker ? '#192233' : '#161e2d';
                 ctx.fillRect(tx, ty, tileSize - 1, tileSize - 1);
-
-                // Subtle pixel bevel highlight
-                ctx.fillStyle = 'rgba(148, 163, 184, 0.05)';
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.045)';
                 ctx.fillRect(tx + 1, ty + 1, tileSize - 3, 2);
             }
         }
 
-        // Inner room frame border
-        ctx.strokeStyle = '#334155';
+        // Crisp dungeon border
+        ctx.strokeStyle = '#2d3b54';
         ctx.lineWidth = 4;
-        ctx.strokeRect(24, 14, W - 48, H - 34);
+        ctx.strokeRect(20, 14, W - 40, H - 32);
 
-        // Flickering wall torches with warm radial glow
+        // Flickering wall torches
         var torchFrame = Math.floor(this.time * 6) % 2 === 0 ? 'torch_1' : 'torch_2';
-        var torchXs = [92, 516];
+        var torchXs = [92, 578];
         for (var t = 0; t < torchXs.length; t++) {
             var txPos = torchXs[t];
-            var flicker = 0.85 + Math.sin(this.time * 11 + t * 2) * 0.12;
-            var grad = ctx.createRadialGradient(txPos + 16, 46, 4, txPos + 16, 46, 78 * flicker);
-            grad.addColorStop(0, 'rgba(251, 191, 36, 0.32)');
+            var flicker = 0.86 + Math.sin(this.time * 10 + t * 2) * 0.12;
+            var grad = ctx.createRadialGradient(txPos + 16, 48, 4, txPos + 16, 48, 86 * flicker);
+            grad.addColorStop(0, 'rgba(251, 191, 36, 0.34)');
             grad.addColorStop(0.5, 'rgba(249, 115, 22, 0.12)');
             grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
             ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.arc(txPos + 16, 46, 78 * flicker, 0, Math.PI * 2);
+            ctx.arc(txPos + 16, 48, 86 * flicker, 0, Math.PI * 2);
             ctx.fill();
+            CQ.Sprites.drawSprite(ctx, torchFrame, txPos, 32, 34);
+        }
+    };
 
-            CQ.Sprites.drawSprite(ctx, torchFrame, txPos, 30, 32);
+    /* --- SEMI-TRANSPARENT INVENTORY POUCH HUD OVERLAY ([0]..[5]) --- */
+    DungeonRenderer.prototype._drawInventoryPouchHUD = function (ctx) {
+        // Subtle semi-transparent pouch frame
+        var startX = this._hotbarSlotX(0) - 10;
+        var pouchW = (6 * 74 + 5 * 10) + 20;
+        ctx.fillStyle = 'rgba(10, 15, 26, 0.62)';
+        ctx.fillRect(startX, 304, pouchW, 84);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(startX, 304, pouchW, 84);
+
+        for (var i = 0; i < 6; i++) {
+            var sx = this._hotbarSlotX(i);
+            var sy = 312;
+            var val = this.hotbar[i];
+            var isInsertTarget = this.insertAnim && this.insertAnim.idx === i;
+            var isShiftTarget = this.shiftAnim && this.shiftAnim.toIdx === i;
+
+            ctx.fillStyle = isInsertTarget ? 'rgba(34, 197, 94, 0.26)'
+                : isShiftTarget ? 'rgba(245, 158, 11, 0.26)'
+                : 'rgba(17, 25, 42, 0.78)';
+            ctx.fillRect(sx, sy, 74, 68);
+
+            ctx.strokeStyle = isInsertTarget ? '#22c55e'
+                : isShiftTarget ? '#f59e0b'
+                : (val ? 'rgba(148, 163, 184, 0.4)' : 'rgba(71, 85, 105, 0.35)');
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(sx, sy, 74, 68);
+
+            // Clean slot index [0]..[5]
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 10px Consolas, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('[' + i + ']', sx + 5, sy + 13);
+
+            if (val && !(this.shiftAnim && this.shiftAnim.toIdx === i && this.shiftAnim.t < 0.85)) {
+                var spr = CQ.Sprites.getSpriteNameForLabel(val);
+                CQ.Sprites.drawSprite(ctx, spr, sx + 21, sy + 14, 32);
+                ctx.fillStyle = '#f1f5f9';
+                ctx.font = 'bold 10px Consolas, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(String(val).slice(0, 9), sx + 37, sy + 60);
+            } else if (!val) {
+                ctx.fillStyle = '#475569';
+                ctx.font = '10px Consolas, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('empty', sx + 37, sy + 42);
+            }
+        }
+
+        if (this.shiftAnim) {
+            var t = this.shiftAnim.t;
+            var fromX = this._hotbarSlotX(this.shiftAnim.fromIdx) + 21;
+            var toX = this._hotbarSlotX(this.shiftAnim.toIdx) + 21;
+            var curX = fromX + (toX - fromX) * t;
+            var curY = 326 - Math.sin(t * Math.PI) * 30;
+            CQ.Sprites.drawSprite(ctx, CQ.Sprites.getSpriteNameForLabel(this.shiftAnim.item), curX, curY, 32);
+
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(fromX + 16, 304);
+            ctx.quadraticCurveTo((fromX + toX) / 2 + 16, 282, toX + 16, 304);
+            ctx.stroke();
         }
     };
 
     /* --- MODULE 1: ARRAYS SCENE --- */
     DungeonRenderer.prototype._drawArraysScene = function (ctx) {
-        // Golden dais under treasure chest
-        ctx.fillStyle = '#252f45';
-        ctx.fillRect(390, 152, 92, 58);
+        // Dais under interactive treasure chest
+        ctx.fillStyle = '#232e44';
+        ctx.fillRect(426, 158, 112, 68);
         ctx.strokeStyle = '#475569';
         ctx.lineWidth = 2;
-        ctx.strokeRect(390, 152, 92, 58);
+        ctx.strokeRect(426, 158, 112, 68);
 
-        // Treasure chest
-        var chestSprite = this.chestOpen ? 'chest_open' : 'chest_closed';
-        CQ.Sprites.drawSprite(ctx, chestSprite, 412, 152, 48);
+        // Chest aura pulse when closed
+        if (!this.chestOpen) {
+            var pulse = 0.2 + Math.sin(this.time * 3.5) * 0.1;
+            ctx.fillStyle = 'rgba(251, 191, 36, ' + pulse + ')';
+            ctx.beginPath();
+            ctx.arc(482, 190, 34, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        var chestY = 162 - Math.sin(this.chestBounce * Math.PI) * 10;
+        CQ.Sprites.drawSprite(ctx, this.chestOpen ? 'chest_open' : 'chest_closed', 454, chestY, 56);
 
         // Hero
         var heroFrame = this.victory
             ? 'hero_celebrate'
             : (Math.floor(this.time * 3) % 2 === 0 ? 'hero_idle1' : 'hero_idle2');
-        var hx = 176;
-        var hy = 152;
-        // Drop shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        var hx = 190;
+        var hy = 164;
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
         ctx.beginPath();
-        ctx.ellipse(hx + 24, hy + 46, 16, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(hx + 28, hy + 52, 18, 7, 0, 0, Math.PI * 2);
         ctx.fill();
-        CQ.Sprites.drawSprite(ctx, heroFrame, hx, hy, 48);
+        CQ.Sprites.drawSprite(ctx, heroFrame, hx, hy, 56);
 
-        // Celebratory Hookshot grapple chain animation!
+        // Celebratory Hookshot grapple chain
         if (this.victory && this.hookshotProgress > 0) {
-            var startX = hx + 44;
-            var startY = hy + 24;
-            var endX = startX + (420 - startX) * this.hookshotProgress;
-            var endY = startY + (170 - startY) * this.hookshotProgress;
-
-            // Chain links
+            var startX = hx + 50;
+            var startY = hy + 28;
+            var endX = startX + (462 - startX) * this.hookshotProgress;
+            var endY = startY + (186 - startY) * this.hookshotProgress;
             ctx.strokeStyle = '#94a3b8';
             ctx.lineWidth = 3;
             ctx.setLineDash([6, 4]);
@@ -486,174 +595,92 @@ window.CodeQuest = window.CodeQuest || {};
             ctx.lineTo(endX, endY);
             ctx.stroke();
             ctx.setLineDash([]);
-
-            // Hookshot head at tip
             CQ.Sprites.drawSprite(ctx, 'hookshot', endX - 16, endY - 16, 32);
         }
 
-        // Room title ribbon
-        this._drawRoomBanner(ctx, 'OBSIDIAN VAULT · 6-SLOT ARRAY HOTBAR');
-
-        // 6-Slot Dungeon Inventory Hotbar
-        for (var i = 0; i < 6; i++) {
-            var sx = this._hotbarSlotX(i);
-            var sy = 252;
-            var val = this.hotbar[i];
-            var isInsertTarget = this.insertAnim && this.insertAnim.idx === i;
-            var isShiftTarget = this.shiftAnim && this.shiftAnim.toIdx === i;
-
-            ctx.fillStyle = isInsertTarget ? 'rgba(34, 197, 94, 0.25)'
-                : isShiftTarget ? 'rgba(245, 158, 11, 0.28)'
-                : 'rgba(15, 23, 42, 0.88)';
-            ctx.fillRect(sx, sy, 64, 68);
-
-            ctx.strokeStyle = isInsertTarget ? '#22c55e'
-                : isShiftTarget ? '#f59e0b'
-                : (val ? '#475569' : '#263144');
-            ctx.lineWidth = 2;
-            ctx.strokeRect(sx, sy, 64, 68);
-
-            // Index badge
-            ctx.fillStyle = '#94a3b8';
-            ctx.font = 'bold 10px Consolas, monospace';
-            ctx.textAlign = 'left';
-            ctx.fillText('[' + i + ']', sx + 4, sy + 12);
-
-            // Item sprite (skip if currently mid-flight in shiftAnim to this slot)
-            if (val && !(this.shiftAnim && this.shiftAnim.toIdx === i && this.shiftAnim.t < 0.85)) {
-                var spr = CQ.Sprites.getSpriteNameForLabel(val);
-                CQ.Sprites.drawSprite(ctx, spr, sx + 16, sy + 14, 32);
-                ctx.fillStyle = '#e2e8f0';
-                ctx.font = 'bold 10px Consolas, monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText(val.slice(0, 8), sx + 32, sy + 60);
-            } else if (!val) {
-                ctx.fillStyle = '#475569';
-                ctx.font = '10px Consolas, monospace';
-                ctx.textAlign = 'center';
-                ctx.fillText('null', sx + 32, sy + 42);
-            }
-        }
-
-        // Animated shifting item arc
-        if (this.shiftAnim) {
-            var t = this.shiftAnim.t;
-            var fromX = this._hotbarSlotX(this.shiftAnim.fromIdx) + 16;
-            var toX = this._hotbarSlotX(this.shiftAnim.toIdx) + 16;
-            var curX = fromX + (toX - fromX) * t;
-            var curY = 266 - Math.sin(t * Math.PI) * 28;
-            var shSpr = CQ.Sprites.getSpriteNameForLabel(this.shiftAnim.item);
-            CQ.Sprites.drawSprite(ctx, shSpr, curX, curY, 32);
-
-            // Shift arrow
-            ctx.strokeStyle = '#f59e0b';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(fromX + 16, 244);
-            ctx.quadraticCurveTo((fromX + toX) / 2 + 16, 224, toX + 16, 244);
-            ctx.stroke();
-        }
+        this._drawInventoryPouchHUD(ctx);
     };
 
-    /* --- MODULE 2: LINKED LISTS SCENE --- */
+    /* --- LINKED LIST SCENE (Module 2 OR Dynamic Swap in Module 1!) --- */
     DungeonRenderer.prototype._drawLinkedListScene = function (ctx) {
-        this._drawRoomBanner(ctx, 'HALL OF TETHERS · HEAP NODE POINTER CHAIN');
-
-        // Hero on left
         var heroFrame = this.victory
             ? 'hero_celebrate'
             : (Math.floor(this.time * 3) % 2 === 0 ? 'hero_idle1' : 'hero_idle2');
-        CQ.Sprites.drawSprite(ctx, heroFrame, 56, 168, 48);
-
-        // Chest on right
-        CQ.Sprites.drawSprite(ctx, this.chestOpen ? 'chest_open' : 'chest_closed', 540, 168, 44);
+        CQ.Sprites.drawSprite(ctx, heroFrame, 56, 174, 54);
+        CQ.Sprites.drawSprite(ctx, this.chestOpen ? 'chest_open' : 'chest_closed', 594, 176, 52);
 
         var items = this.chainItems;
         if (items.length === 0) {
             ctx.fillStyle = '#64748b';
-            ctx.font = '12px Consolas, monospace';
+            ctx.font = '12.5px Consolas, monospace';
             ctx.textAlign = 'center';
-            ctx.fillText('Head → null  (Run Main() to allocate quest chain nodes)', W / 2, 198);
-            return;
-        }
+            ctx.fillText('Head → null', W / 2, 206);
+        } else {
+            var count = items.length;
+            var spanW = 420;
+            var spacing = count > 1 ? Math.min(110, spanW / (count - 1)) : 0;
+            var startX = count > 1 ? (W / 2 - ((count - 1) * spacing) / 2) : W / 2;
+            var baseY = this.moduleId === 'arrays' ? 194 : 212;
 
-        var count = items.length;
-        var spanW = 390;
-        var spacing = count > 1 ? Math.min(115, spanW / (count - 1)) : 0;
-        var startX = count > 1 ? (W / 2 - ((count - 1) * spacing) / 2) : W / 2;
-        var baseY = 194;
+            for (var i = 0; i < count; i++) {
+                var x1 = startX + i * spacing;
+                var y1 = baseY + Math.sin(this.time * 2.5 + i) * 4;
+                if (i < count - 1) {
+                    var x2 = startX + (i + 1) * spacing;
+                    var y2 = baseY + Math.sin(this.time * 2.5 + i + 1) * 4;
+                    ctx.strokeStyle = this.spliceFlash > 0 ? '#22c55e' : '#38bdf8';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(x1 + 26, y1);
+                    ctx.lineTo(x2 - 26, y2);
+                    ctx.stroke();
 
-        // Draw glowing tether links first
-        for (var i = 0; i < count; i++) {
-            var x1 = startX + i * spacing;
-            var y1 = baseY + Math.sin(this.time * 2.5 + i) * 4;
-            if (i < count - 1) {
-                var x2 = startX + (i + 1) * spacing;
-                var y2 = baseY + Math.sin(this.time * 2.5 + i + 1) * 4;
+                    var pulseT = (this.time * 1.4 + i * 0.3) % 1;
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.arc((x1 + 26) + ((x2 - 26) - (x1 + 26)) * pulseT, y1 + (y2 - y1) * pulseT, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
 
-                ctx.strokeStyle = this.spliceFlash > 0 ? '#22c55e' : '#38bdf8';
-                ctx.lineWidth = 3;
+            for (var j = 0; j < count; j++) {
+                var node = items[j];
+                var nx = startX + j * spacing;
+                var ny = baseY + Math.sin(this.time * 2.5 + j) * 4;
+                var isCursor = this.cursorAddr && this.cursorAddr === node.addr;
+
+                ctx.fillStyle = isCursor ? 'rgba(251, 191, 36, 0.28)' : 'rgba(56, 189, 248, 0.14)';
                 ctx.beginPath();
-                ctx.moveTo(x1 + 26, y1);
-                ctx.lineTo(x2 - 26, y2);
+                ctx.arc(nx, ny, 30, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = isCursor ? '#fbbf24' : (node.value === 'Hookshot' ? '#22c55e' : '#38bdf8');
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(nx, ny, 26, 0, Math.PI * 2);
                 ctx.stroke();
 
-                // Moving pulse dot along pointer beam
-                var pulseT = (this.time * 1.4 + i * 0.3) % 1;
-                var px = (x1 + 26) + ((x2 - 26) - (x1 + 26)) * pulseT;
-                var py = y1 + (y2 - y1) * pulseT;
-                ctx.fillStyle = '#f8fafc';
-                ctx.beginPath();
-                ctx.arc(px, py, 3, 0, Math.PI * 2);
-                ctx.fill();
+                CQ.Sprites.drawSprite(ctx, CQ.Sprites.getSpriteNameForLabel(node.value), nx - 16, ny - 16, 32);
+
+                ctx.fillStyle = '#f1f5f9';
+                ctx.font = 'bold 11px Consolas, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(node.value || 'null', nx, ny + 43);
+
+                if (j === 0) {
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.font = 'bold 10px Consolas, monospace';
+                    ctx.fillText('HEAD', nx, ny - 34);
+                }
             }
         }
 
-        // Draw floating node pedestals
-        for (var j = 0; j < count; j++) {
-            var node = items[j];
-            var nx = startX + j * spacing;
-            var ny = baseY + Math.sin(this.time * 2.5 + j) * 4;
-            var isCursor = this.cursorAddr && this.cursorAddr === node.addr;
-
-            // Orb glow
-            ctx.fillStyle = isCursor ? 'rgba(251, 191, 36, 0.28)' : 'rgba(56, 189, 248, 0.14)';
-            ctx.beginPath();
-            ctx.arc(nx, ny, 30, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.strokeStyle = isCursor ? '#fbbf24' : (node.value === 'Hookshot' ? '#22c55e' : '#38bdf8');
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(nx, ny, 26, 0, Math.PI * 2);
-            ctx.stroke();
-
-            var spr = CQ.Sprites.getSpriteNameForLabel(node.value);
-            CQ.Sprites.drawSprite(ctx, spr, nx - 16, ny - 16, 32);
-
-            // Node label & hex addr
-            ctx.fillStyle = '#f1f5f9';
-            ctx.font = 'bold 11px Consolas, monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText(node.value || 'null', nx, ny + 42);
-            ctx.fillStyle = '#64748b';
-            ctx.font = '10px Consolas, monospace';
-            ctx.fillText(node.addr, nx, ny + 54);
-
-            if (j === 0) {
-                ctx.fillStyle = '#38bdf8';
-                ctx.font = 'bold 10px Consolas, monospace';
-                ctx.fillText('HEAD', nx, ny - 34);
-            }
-        }
-
-        // Detached newly allocated node floating above chain!
         if (this.detachedItem) {
             var dx = W / 2;
-            var dy = 114 + Math.sin(this.time * 4) * 3;
-            ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+            var dy = 122 + Math.sin(this.time * 4) * 3;
+            ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
             ctx.beginPath();
-            ctx.arc(dx, dy, 26, 0, Math.PI * 2);
+            ctx.arc(dx, dy, 24, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = '#c084fc';
             ctx.lineWidth = 2;
@@ -662,197 +689,166 @@ window.CodeQuest = window.CodeQuest || {};
             ctx.fillStyle = '#e9d5ff';
             ctx.font = 'bold 10px Consolas, monospace';
             ctx.textAlign = 'center';
-            ctx.fillText('newNode (' + this.detachedItem.addr + ')', dx, dy - 30);
+            ctx.fillText('newNode', dx, dy - 28);
+        }
+
+        // If the student dynamically swapped LinkedList into Module 1, keep the pouch HUD synced too!
+        if (this.moduleId === 'arrays') {
+            this._drawInventoryPouchHUD(ctx);
         }
     };
 
     /* --- MODULE 3: STACKS SCENE --- */
     DungeonRenderer.prototype._drawStacksScene = function (ctx) {
-        this._drawRoomBanner(ctx, 'CHRONOS CHAMBER · LIFO UNDO STACK');
-
-        // Pressure plate floor rune
         ctx.strokeStyle = '#2dd4bf';
         ctx.lineWidth = 2;
-        ctx.strokeRect(344, 176, 48, 48);
+        ctx.strokeRect(378, 192, 54, 54);
         ctx.fillStyle = 'rgba(45, 212, 191, 0.12)';
-        ctx.fillRect(344, 176, 48, 48);
+        ctx.fillRect(378, 192, 54, 54);
 
-        // Ghost trail footprints
         for (var g = 0; g < this.ghostTrail.length; g++) {
             var gt = this.ghostTrail[g];
             ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
             ctx.beginPath();
-            ctx.arc(gt.x + 24, gt.y + 30, 14, 0, Math.PI * 2);
+            ctx.arc(gt.x + 26, gt.y + 32, 14, 0, Math.PI * 2);
             ctx.fill();
         }
 
-        // Push block
-        CQ.Sprites.drawSprite(ctx, 'block', this.blockPos.x, this.blockPos.y, 48);
+        CQ.Sprites.drawSprite(ctx, 'block', this.blockPos.x, this.blockPos.y, 54);
+        CQ.Sprites.drawSprite(ctx, this.chestOpen ? 'chest_open' : 'chest_closed', 496, 188, 54);
 
-        // Treasure chest
-        CQ.Sprites.drawSprite(ctx, this.chestOpen ? 'chest_open' : 'chest_closed', 446, 176, 48);
-
-        // Rewind vortex ring!
         if (this.rewindSwirl > 0) {
             ctx.save();
             ctx.strokeStyle = 'rgba(56, 189, 248, ' + Math.min(1, this.rewindSwirl) + ')';
             ctx.lineWidth = 4;
             ctx.beginPath();
-            ctx.arc(
-                this.heroPos.x + 24,
-                this.heroPos.y + 24,
-                34 + (1 - this.rewindSwirl) * 18,
-                this.time * 8,
-                this.time * 8 + Math.PI * 1.4
-            );
+            ctx.arc(this.heroPos.x + 27, this.heroPos.y + 27, 36 + (1 - this.rewindSwirl) * 18, this.time * 8, this.time * 8 + Math.PI * 1.4);
             ctx.stroke();
             ctx.restore();
         }
 
-        // Hero
         var heroFrame = this.victory
             ? 'hero_celebrate'
             : (Math.floor(this.time * 3) % 2 === 0 ? 'hero_idle1' : 'hero_idle2');
-        CQ.Sprites.drawSprite(ctx, heroFrame, this.heroPos.x, this.heroPos.y, 48);
+        CQ.Sprites.drawSprite(ctx, heroFrame, this.heroPos.x, this.heroPos.y, 54);
 
-        // Mini LIFO action ribbon along bottom of dungeon
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
-        ctx.fillRect(46, 286, W - 92, 42);
-        ctx.strokeStyle = '#334155';
+        // Semi-transparent LIFO action HUD
+        ctx.fillStyle = 'rgba(10, 15, 26, 0.68)';
+        ctx.fillRect(48, 326, W - 96, 54);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(46, 286, W - 92, 42);
+        ctx.strokeRect(48, 326, W - 96, 54);
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = 'bold 11px Consolas, monospace';
         ctx.textAlign = 'left';
-        ctx.fillText('CHRONOS STACK (TOP → BOTTOM):', 58, 311);
+        ctx.fillText('UNDO STACK (TOP →):', 64, 357);
 
         if (this.stackActions.length === 0) {
             ctx.fillStyle = '#64748b';
-            ctx.fillText('empty (top == null)', 275, 311);
+            ctx.fillText('empty', 214, 357);
         } else {
-            var rx = 272;
+            var rx = 212;
             for (var s = 0; s < this.stackActions.length; s++) {
-                var act = this.stackActions[s];
-                ctx.fillStyle = s === 0 ? 'rgba(168, 85, 247, 0.3)' : 'rgba(56, 189, 248, 0.16)';
-                ctx.fillRect(rx, 294, 102, 26);
+                ctx.fillStyle = s === 0 ? 'rgba(168, 85, 247, 0.32)' : 'rgba(56, 189, 248, 0.16)';
+                ctx.fillRect(rx, 338, 114, 30);
                 ctx.strokeStyle = s === 0 ? '#a855f7' : '#38bdf8';
-                ctx.strokeRect(rx, 294, 102, 26);
+                ctx.strokeRect(rx, 338, 114, 30);
                 ctx.fillStyle = '#f8fafc';
-                ctx.font = 'bold 10px Consolas, monospace';
+                ctx.font = 'bold 11px Consolas, monospace';
                 ctx.textAlign = 'center';
-                ctx.fillText(act, rx + 51, 311);
-                rx += 110;
+                ctx.fillText(this.stackActions[s], rx + 57, 357);
+                rx += 124;
             }
         }
     };
 
     /* --- MODULE 4: QUEUES SCENE --- */
     DungeonRenderer.prototype._drawQueuesScene = function (ctx) {
-        this._drawRoomBanner(ctx, 'CRYPT ARENA · FIFO COMBAT TURN SCHEDULER');
-
-        // Arena battle circle on floor
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.ellipse(W / 2, 200, 190, 62, 0, 0, Math.PI * 2);
+        ctx.ellipse(W / 2, 224, 210, 68, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Hero (dashes right on attack!)
-        var dashOffset = this.attackAnim > 0 ? Math.sin(this.attackAnim * Math.PI) * 145 : 0;
-        var heroX = 148 + dashOffset;
-        var heroY = 166;
+        var dashOffset = this.attackAnim > 0 ? Math.sin(this.attackAnim * Math.PI) * 165 : 0;
+        var heroX = 160 + dashOffset;
+        var heroY = 184;
         var heroFrame = this.victory
             ? 'hero_celebrate'
             : (Math.floor(this.time * 3) % 2 === 0 ? 'hero_idle1' : 'hero_idle2');
 
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
         ctx.beginPath();
-        ctx.ellipse(heroX + 24, heroY + 46, 16, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(heroX + 28, heroY + 52, 18, 7, 0, 0, Math.PI * 2);
         ctx.fill();
-        CQ.Sprites.drawSprite(ctx, heroFrame, heroX, heroY, 48);
+        CQ.Sprites.drawSprite(ctx, heroFrame, heroX, heroY, 56);
         ctx.fillStyle = '#22c55e';
-        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.font = 'bold 11px Consolas, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('HERO', heroX + 24, heroY - 6);
+        ctx.fillText('HERO', heroX + 28, heroY - 8);
 
-        // Skeleton enemy
-        var skelKnock = this.enemyHitFlash > 0 ? Math.sin(this.enemyHitFlash * Math.PI) * 18 : 0;
-        var skelX = 396 + skelKnock;
-        var skelY = 162;
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        var skelKnock = this.enemyHitFlash > 0 ? Math.sin(this.enemyHitFlash * Math.PI) * 20 : 0;
+        var skelX = 434 + skelKnock;
+        var skelY = 180;
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
         ctx.beginPath();
-        ctx.ellipse(skelX + 24, skelY + 46, 15, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(skelX + 28, skelY + 52, 16, 7, 0, 0, Math.PI * 2);
         ctx.fill();
-        CQ.Sprites.drawSprite(ctx, 'skeleton', skelX, skelY, 48);
+        CQ.Sprites.drawSprite(ctx, 'skeleton', skelX, skelY, 56);
         ctx.fillStyle = '#e2e8f0';
-        ctx.fillText('SKELETON', skelX + 24, skelY - 6);
+        ctx.fillText('SKELETON', skelX + 28, skelY - 8);
 
-        // Flapping Dungeon Bat
         var batFrame = Math.floor(this.time * 7) % 2 === 0 ? 'bat_1' : 'bat_2';
-        var batX = 486;
-        var batY = 136 + Math.sin(this.time * 4) * 10;
-        CQ.Sprites.drawSprite(ctx, batFrame, batX, batY, 44);
+        var batX = 538;
+        var batY = 152 + Math.sin(this.time * 4) * 10;
+        CQ.Sprites.drawSprite(ctx, batFrame, batX, batY, 48);
         ctx.fillStyle = '#c084fc';
-        ctx.fillText('DUNGEON BAT', batX + 22, batY - 4);
+        ctx.fillText('DUNGEON BAT', batX + 24, batY - 6);
 
-        // Pixel sword slash arc during ExecuteTurn!
         if (this.slashFlash > 0) {
             ctx.save();
             ctx.strokeStyle = 'rgba(251, 191, 36, ' + this.slashFlash + ')';
             ctx.lineWidth = 6;
             ctx.beginPath();
-            ctx.arc(375, 186, 42, -Math.PI * 0.65, Math.PI * 0.45);
+            ctx.arc(412, 206, 46, -Math.PI * 0.65, Math.PI * 0.45);
             ctx.stroke();
             ctx.restore();
         }
 
-        // FIFO Turn Queue Track along bottom
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-        ctx.fillRect(46, 278, W - 92, 50);
-        ctx.strokeStyle = '#334155';
+        // Semi-transparent FIFO turn HUD
+        ctx.fillStyle = 'rgba(10, 15, 26, 0.68)';
+        ctx.fillRect(48, 322, W - 96, 58);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(46, 278, W - 92, 50);
+        ctx.strokeRect(48, 322, W - 96, 58);
 
         ctx.fillStyle = '#94a3b8';
-        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.font = 'bold 11px Consolas, monospace';
         ctx.textAlign = 'left';
-        ctx.fillText('TURN QUEUE (HEAD → TAIL):', 58, 307);
+        ctx.fillText('TURN QUEUE (HEAD → TAIL):', 64, 355);
 
         if (this.combatQueue.length === 0) {
             ctx.fillStyle = '#64748b';
-            ctx.fillText('empty (head == null)', 232, 307);
+            ctx.fillText('empty', 250, 355);
         } else {
-            var qx = 228;
+            var qx = 248;
             for (var q = 0; q < this.combatQueue.length; q++) {
                 var unit = this.combatQueue[q];
                 var isHead = q === 0;
                 var isTail = q === this.combatQueue.length - 1;
-                ctx.fillStyle = isHead ? 'rgba(34, 197, 94, 0.22)' : 'rgba(56, 189, 248, 0.14)';
-                ctx.fillRect(qx, 286, 108, 34);
+                ctx.fillStyle = isHead ? 'rgba(34, 197, 94, 0.24)' : 'rgba(56, 189, 248, 0.14)';
+                ctx.fillRect(qx, 333, 122, 36);
                 ctx.strokeStyle = isHead ? '#22c55e' : (isTail ? '#a855f7' : '#38bdf8');
-                ctx.strokeRect(qx, 286, 108, 34);
-
-                CQ.Sprites.drawSprite(ctx, CQ.Sprites.getSpriteNameForLabel(unit), qx + 6, 291, 24);
+                ctx.strokeRect(qx, 333, 122, 36);
+                CQ.Sprites.drawSprite(ctx, CQ.Sprites.getSpriteNameForLabel(unit), qx + 7, 339, 24);
                 ctx.fillStyle = '#f8fafc';
-                ctx.font = 'bold 10px Consolas, monospace';
+                ctx.font = 'bold 10.5px Consolas, monospace';
                 ctx.textAlign = 'left';
-                ctx.fillText(unit.slice(0, 11), qx + 34, 307);
-                qx += 120;
+                ctx.fillText(String(unit).slice(0, 11), qx + 36, 355);
+                qx += 134;
             }
         }
-    };
-
-    DungeonRenderer.prototype._drawRoomBanner = function (ctx, title) {
-        ctx.fillStyle = 'rgba(11, 16, 26, 0.82)';
-        ctx.fillRect(150, 22, 340, 22);
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(150, 22, 340, 22);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = 'bold 11px Consolas, Monaco, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(title, W / 2, 37);
     };
 
     CQ.DungeonRenderer = DungeonRenderer;

@@ -3,209 +3,160 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CodeQuest: C# Data Structures Edition</title>
+    <title>CodeQuest // C# Data Structures</title>
     <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-    <!-- Top Navigation HUD -->
-    <header class="top-hud">
-        <div class="hud-brand">
-            <canvas id="brand-icon" width="28" height="28" class="pixel-canvas" aria-hidden="true"></canvas>
-            <div class="brand-text">
-                <h1 class="app-title">CodeQuest: <span class="title-accent">C# Data Structures</span></h1>
-                <span class="app-subtitle">Offline RPG &amp; Live Memory Visualizer</span>
-            </div>
+    <!-- Streamlined Top Navigation Bar -->
+    <header class="top-nav">
+        <div class="nav-brand">
+            <canvas id="brand-icon" width="26" height="26" class="pixel-canvas" aria-hidden="true"></canvas>
+            <span class="brand-logo">CodeQuest <span class="brand-slash">//</span> <span class="brand-sub">C# Data Structures</span></span>
         </div>
 
         <nav class="module-tabs" role="tablist" aria-label="Curriculum Modules">
             <button class="module-tab active" data-module="arrays" role="tab" aria-selected="true">
-                <span class="tab-num">1</span>
-                <span class="tab-label">Arrays</span>
-                <span class="tab-status" id="status-arrays" title="Incomplete"></span>
+                <span class="tab-bracket">[1]</span> Arrays
+                <span class="tab-check" id="status-arrays" aria-hidden="true"></span>
             </button>
             <button class="module-tab" data-module="linkedlist" role="tab" aria-selected="false">
-                <span class="tab-num">2</span>
-                <span class="tab-label">Linked Lists</span>
-                <span class="tab-status" id="status-linkedlist" title="Incomplete"></span>
+                <span class="tab-bracket">[2]</span> Linked Lists
+                <span class="tab-check" id="status-linkedlist" aria-hidden="true"></span>
             </button>
             <button class="module-tab" data-module="stacks" role="tab" aria-selected="false">
-                <span class="tab-num">3</span>
-                <span class="tab-label">Stacks</span>
-                <span class="tab-status" id="status-stacks" title="Incomplete"></span>
+                <span class="tab-bracket">[3]</span> Stacks
+                <span class="tab-check" id="status-stacks" aria-hidden="true"></span>
             </button>
             <button class="module-tab" data-module="queues" role="tab" aria-selected="false">
-                <span class="tab-num">4</span>
-                <span class="tab-label">Queues</span>
-                <span class="tab-status" id="status-queues" title="Incomplete"></span>
+                <span class="tab-bracket">[4]</span> Queues
+                <span class="tab-check" id="status-queues" aria-hidden="true"></span>
             </button>
         </nav>
 
-        <div class="hud-metrics">
-            <div class="metric-pill complexity-meter complexity-neutral" id="hud-complexity" title="Live Measured Time Complexity">
-                <span class="metric-label">BIG O</span>
-                <span class="metric-value" id="hud-complexity-value">O(N)</span>
+        <div class="nav-right">
+            <div class="hud-pill complexity-pill complexity-neutral" id="hud-complexity" title="Live Measured Time Complexity">
+                <span class="pill-lbl">Time</span>
+                <span class="pill-val" id="hud-complexity-value">O(?)</span>
             </div>
-            <div class="metric-pill ops-counter" id="hud-ops" title="Total Tracked Runtime Operations">
-                <span class="metric-label">OPS</span>
-                <span class="metric-value" id="hud-ops-value">0</span>
+            <div class="hud-pill ops-pill" id="hud-ops" title="Measured Data Structure Operations">
+                <span class="pill-lbl">Ops</span>
+                <span class="pill-val" id="hud-ops-value">0</span>
             </div>
+            <button class="help-btn" id="btn-how-to-play" type="button" title="How to Play & API Reference">
+                <span class="help-bracket">[?]</span> How to Play
+            </button>
         </div>
     </header>
 
-    <!-- Three-Pane Dark-Mode IDE Workspace -->
-    <main class="ide-workspace">
-        <!-- LEFT PANE: Mission & Big O Brief -->
-        <aside class="pane left-pane" aria-label="Mission and Big O Brief">
-            <div class="pane-header">
-                <span class="pane-title">MISSION BRIEF</span>
-                <span class="module-badge" id="mission-badge">MODULE 1</span>
-            </div>
-
-            <div class="left-pane-scroll">
-                <section class="mission-card">
-                    <h2 class="mission-heading" id="mission-title">Fixed-Capacity Inventory Insertion</h2>
-                    <p class="mission-narrative" id="mission-narrative"></p>
-                    <div class="mission-objective-box">
-                        <div class="objective-label">OBJECTIVE</div>
-                        <p class="objective-text" id="mission-objective"></p>
-                    </div>
+    <!-- Spacious 3-Column Dark-Mode Workspace -->
+    <main class="workspace">
+        <!-- LEFT PANE: Compact Mission Brief -->
+        <aside class="pane left-pane" aria-label="Mission Brief">
+            <div class="left-scroll">
+                <section class="card mission-card">
+                    <div class="card-kicker" id="mission-kicker">MODULE 1</div>
+                    <h1 class="mission-title" id="mission-title">Fixed-Capacity Inventory Insertion</h1>
+                    <p class="mission-problem" id="mission-problem"></p>
                 </section>
 
-                <section class="checklist-card">
-                    <div class="section-header-row">
-                        <h3 class="section-title">COMPLETION CHECKLIST</h3>
-                        <span class="checklist-progress" id="checklist-progress">0 / 4</span>
-                    </div>
-                    <ul class="checklist-list" id="mission-checklist"></ul>
-                </section>
-
-                <section class="bigo-card">
-                    <div class="section-header-row">
-                        <h3 class="section-title">BIG O ANALYSIS</h3>
-                        <span class="bigo-tag" id="bigo-theoretical-badge">O(N)</span>
-                    </div>
-                    <div class="bigo-compare-grid">
-                        <div class="bigo-stat">
-                            <span class="bigo-stat-label">Theoretical</span>
-                            <span class="bigo-stat-val" id="bigo-theoretical">O(N)</span>
-                        </div>
-                        <div class="bigo-stat">
-                            <span class="bigo-stat-label">Observed</span>
-                            <span class="bigo-stat-val" id="bigo-observed">—</span>
-                        </div>
-                    </div>
-                    <div class="bigo-breakdown" id="bigo-breakdown">
-                        <div class="breakdown-row"><span>Array Shifts</span><strong id="stat-shifts">0</strong></div>
-                        <div class="breakdown-row"><span>Pointer Hops</span><strong id="stat-hops">0</strong></div>
-                        <div class="breakdown-row"><span>Pointer Rewires</span><strong id="stat-rewires">0</strong></div>
-                        <div class="breakdown-row"><span>Heap Allocations</span><strong id="stat-allocs">0</strong></div>
-                        <div class="breakdown-row"><span>Total Runtime Steps</span><strong id="stat-steps">0</strong></div>
-                    </div>
-                    <p class="bigo-explanation" id="bigo-explanation"></p>
-                </section>
-
-                <section class="hint-card">
-                    <button class="hint-toggle" id="btn-hint-toggle" type="button" aria-expanded="false">
-                        <span>NEED A HINT?</span>
-                        <span class="hint-chevron" id="hint-chevron">▸</span>
+                <!-- Progressive Hint Trigger Button (Opens Popup Box) -->
+                <section class="card hint-card">
+                    <button class="hint-header" id="btn-hint-toggle" type="button" aria-haspopup="dialog">
+                        <span class="hint-label">💡 Need a Hint? <span class="hint-count" id="hint-count">(0/3)</span></span>
+                        <span class="hint-chevron" id="hint-chevron">↗</span>
                     </button>
-                    <div class="hint-body hidden" id="mission-hint"></div>
+                </section>
+
+                <!-- 2-Bullet Outcome-Based Mini Goals -->
+                <section class="card goals-card">
+                    <div class="card-head-row">
+                        <h2 class="card-heading">Mini Goals</h2>
+                        <span class="goals-progress" id="checklist-progress">0 / 2</span>
+                    </div>
+                    <ul class="goals-list" id="mission-checklist"></ul>
+                </section>
+
+                <!-- Bottom Big O Analysis Card (Neutral Until Code Runs) -->
+                <section class="card bigo-card is-neutral" id="bigo-card">
+                    <div class="card-head-row">
+                        <h2 class="card-heading">Big O Analysis</h2>
+                        <span class="bigo-badge badge-neutral" id="bigo-badge">O(?)</span>
+                    </div>
+                    <p class="bigo-idle-msg" id="bigo-idle-msg">Run your code to measure time complexity and operation counts.</p>
+                    <div class="bigo-live hidden" id="bigo-live">
+                        <div class="bigo-metrics-grid">
+                            <div class="mini-stat"><span>Shifts</span><strong id="stat-shifts">0</strong></div>
+                            <div class="mini-stat"><span>Hops</span><strong id="stat-hops">0</strong></div>
+                            <div class="mini-stat"><span>Rewires</span><strong id="stat-rewires">0</strong></div>
+                            <div class="mini-stat"><span>Allocs</span><strong id="stat-allocs">0</strong></div>
+                        </div>
+                        <p class="bigo-takeaway" id="bigo-takeaway"></p>
+                    </div>
                 </section>
             </div>
         </aside>
 
-        <!-- CENTER PANE: 2D Dungeon Canvas + Synchronized Memory Visualizer -->
-        <section class="pane center-pane" aria-label="Dungeon Scene and Memory Visualizer">
-            <!-- Top: 2D Pixel-Art Dungeon Canvas -->
-            <div class="game-stage-wrapper">
-                <div class="pane-header">
-                    <span class="pane-title">2D DUNGEON SCENE</span>
-                    <div class="stage-status-group">
-                        <span class="stage-action-pill" id="stage-action-label">READY — PRESS RUN OR STEP</span>
-                    </div>
-                </div>
-                <div class="canvas-container" id="canvas-container">
-                    <canvas id="dungeon-canvas" width="640" height="360" class="pixel-canvas"></canvas>
+        <!-- CENTER PANE: Dominant 2D Dungeon (~65%) + Sleek Memory Strip (~35%) -->
+        <section class="pane center-pane" aria-label="Dungeon Viewport and Memory Visualizer">
+            <!-- Top: Expansive 2D Pixel-Art Dungeon Viewport -->
+            <div class="dungeon-stage">
+                <div class="canvas-stage-inner">
+                    <canvas id="dungeon-canvas" width="704" height="416" class="pixel-canvas"></canvas>
 
-                    <!-- Visual Victory Banner Overlay -->
+                    <!-- Celebratory Victory Overlay -->
                     <div class="victory-overlay hidden" id="victory-overlay" role="status" aria-live="polite">
                         <div class="victory-card">
-                            <div class="victory-spark">★ QUEST COMPLETE ★</div>
-                            <h3 class="victory-title" id="victory-title">Module Cleared!</h3>
-                            <p class="victory-subtitle" id="victory-subtitle"></p>
-                            <div class="victory-badges">
-                                <span class="victory-bigo-badge" id="victory-bigo">O(N)</span>
-                                <span class="victory-ops-badge" id="victory-ops">0 OPS</span>
+                            <div class="victory-kicker">★ QUEST COMPLETE ★</div>
+                            <h3 class="victory-title" id="victory-title">Hookshot Equipped!</h3>
+                            <p class="victory-sub" id="victory-subtitle"></p>
+                            <div class="victory-pills">
+                                <span class="victory-pill" id="victory-bigo">O(N)</span>
+                                <span class="victory-pill pill-ops" id="victory-ops">0 Ops</span>
                             </div>
-                            <div class="victory-actions">
-                                <button class="btn btn-primary btn-sm" id="btn-next-module" type="button">Next Module →</button>
-                                <button class="btn btn-ghost btn-sm" id="btn-dismiss-victory" type="button">Inspect Memory</button>
+                            <div class="victory-btns">
+                                <button class="btn btn-run" id="btn-next-module" type="button">Next Module →</button>
+                                <button class="btn btn-reset" id="btn-dismiss-victory" type="button">Keep Exploring</button>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Bottom: Synchronized Memory Visualizer Strip -->
-            <div class="memory-strip-wrapper">
-                <div class="pane-header">
-                    <span class="pane-title" id="memory-pane-title">MEMORY VISUALIZER</span>
-                    <div class="memory-legend">
-                        <span class="legend-item"><i class="dot dot-alloc"></i>Alloc</span>
-                        <span class="legend-item"><i class="dot dot-shift"></i>Write/Shift</span>
-                        <span class="legend-item"><i class="dot dot-ptr"></i>Pointer</span>
-                        <span class="legend-item"><i class="dot dot-cursor"></i>Active</span>
+            <!-- Bottom: Sleek Dynamic Memory Visualizer -->
+            <div class="memory-strip">
+                <div class="strip-bar">
+                    <div class="strip-left">
+                        <span class="strip-title">Memory Visualizer</span>
+                        <span class="structure-chip" id="mem-structure-chip">Array Slots</span>
+                        <span class="mem-summary-text" id="mem-size-info"></span>
                     </div>
+                    <label class="addr-toggle" title="Reveal simulated heap hex addresses (0x00A1, 0x01A4...)">
+                        <input type="checkbox" id="toggle-hex-addr" />
+                        <span class="toggle-track"></span>
+                        <span class="toggle-label">Show Memory Addresses</span>
+                    </label>
                 </div>
-                <div class="memory-meta-bar" id="memory-meta-bar">
-                    <span class="mem-meta-chip" id="mem-layout-type">CONTIGUOUS ARRAY</span>
-                    <span class="mem-meta-chip" id="mem-size-info">Capacity: 6 | Size: 4</span>
-                    <span class="mem-meta-chip mem-meta-vars" id="mem-vars-info"></span>
-                </div>
-                <div class="memory-viewport" id="memory-viewport">
-                    <!-- Rendered dynamically by memory-visualizer.js -->
-                </div>
+                <div class="memory-viewport" id="memory-viewport"></div>
             </div>
         </section>
 
-        <!-- RIGHT PANE: C# Code Editor & Execution Console -->
-        <section class="pane right-pane" aria-label="C# Code Editor and Console">
-            <div class="pane-header editor-header">
-                <div class="editor-file-tab">
+        <!-- RIGHT PANE: Spacious C# Editor + Action Bar + Compact Output Console -->
+        <section class="pane right-pane" aria-label="C# Code Editor and Output Console">
+            <div class="editor-top-bar">
+                <div class="file-pill">
                     <span class="file-dot"></span>
                     <span id="editor-filename">InventoryArray.cs</span>
                 </div>
-                <div class="editor-actions">
-                    <button class="btn btn-run" id="btn-run" type="button" title="Run Main() with animated visualization (Ctrl+Enter)">
-                        <span class="btn-icon">▶</span> Run Main()
-                    </button>
-                    <button class="btn btn-step" id="btn-step" type="button" title="Execute next C# statement (F10)">
-                        <span class="btn-icon">⏭</span> Step
-                    </button>
-                    <button class="btn btn-reset" id="btn-reset" type="button" title="Reset execution state">
-                        <span class="btn-icon">↺</span> Reset
-                    </button>
+                <div class="editor-top-right">
+                    <span class="line-indicator" id="exec-line-badge">Ready</span>
+                    <button class="text-btn" id="btn-reset-code" type="button" title="Restore empty starter template">Reset Template</button>
                 </div>
             </div>
 
-            <div class="editor-subbar">
-                <div class="speed-control">
-                    <span class="subbar-label">Speed:</span>
-                    <button class="speed-btn" data-speed="550" type="button">0.5x</button>
-                    <button class="speed-btn active" data-speed="260" type="button">1x</button>
-                    <button class="speed-btn" data-speed="90" type="button">3x</button>
-                </div>
-                <div class="code-tools">
-                    <button class="link-btn" id="btn-practice-mode" type="button" title="Clear method implementations to practice writing from TODOs">Practice TODOs</button>
-                    <span class="divider-dot">·</span>
-                    <button class="link-btn" id="btn-restore-code" type="button" title="Restore original starter template">Restore Template</button>
-                </div>
-            </div>
-
-            <!-- C# Code Editor Container -->
-            <div class="editor-container" id="editor-container">
+            <!-- Spacious Syntax-Highlighted C# Editor -->
+            <div class="editor-wrap" id="editor-container">
                 <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
-                <div class="editor-code-area" id="editor-code-area">
+                <div class="editor-code-area">
                     <div class="active-line-bar hidden" id="active-line-bar"></div>
                     <pre class="editor-highlight" id="editor-highlight" aria-hidden="true"><code id="editor-highlight-code"></code></pre>
                     <textarea
@@ -215,24 +166,98 @@
                         autocomplete="off"
                         autocorrect="off"
                         autocapitalize="off"
-                        aria-label="C# Source Code Editor"
+                        aria-label="C# Code Editor"
                     ></textarea>
                 </div>
             </div>
 
-            <!-- Execution Console -->
-            <div class="console-wrapper">
-                <div class="pane-header console-header">
-                    <span class="pane-title">EXECUTION CONSOLE</span>
-                    <div class="console-tools">
-                        <span class="exec-line-badge" id="exec-line-badge">IDLE</span>
-                        <button class="link-btn" id="btn-clear-console" type="button">Clear</button>
-                    </div>
+            <!-- Prominent Action Bar Directly Beneath Editor -->
+            <div class="action-bar">
+                <div class="action-buttons">
+                    <button class="btn btn-run" id="btn-run" type="button" title="Run Main() (Ctrl+Enter)">
+                        <span>▶</span> Run Main()
+                    </button>
+                    <button class="btn btn-step" id="btn-step" type="button" title="Step one C# line (F10)">
+                        <span>⏭</span> Step
+                    </button>
+                    <button class="btn btn-reset" id="btn-reset" type="button" title="Reset execution & dungeon state">
+                        <span>↺</span> Reset
+                    </button>
+                </div>
+                <div class="speed-pills" title="Animation speed">
+                    <button class="speed-pill" data-speed="520" type="button">0.5x</button>
+                    <button class="speed-pill active" data-speed="240" type="button">1x</button>
+                    <button class="speed-pill" data-speed="80" type="button">3x</button>
+                </div>
+            </div>
+
+            <!-- Compact Bottom Output Console -->
+            <div class="console-pane">
+                <div class="console-bar">
+                    <span class="console-title">Output Console</span>
+                    <button class="text-btn" id="btn-clear-console" type="button">Clear</button>
                 </div>
                 <div class="console-output" id="console-output" role="log" aria-live="polite"></div>
             </div>
         </section>
     </main>
+
+    <!-- Progressive Hints Popup Modal -->
+    <div class="modal-backdrop hidden" id="hint-modal" role="dialog" aria-modal="true" aria-labelledby="hint-modal-title">
+        <div class="modal-card hint-modal-card">
+            <div class="modal-header">
+                <div class="hint-modal-title-row">
+                    <h2 id="hint-modal-title">💡 Mission Hints</h2>
+                    <span class="hint-modal-count" id="hint-modal-count">(0/3)</span>
+                </div>
+                <button class="modal-close" id="btn-close-hint" type="button" aria-label="Close">✕</button>
+            </div>
+            <div class="modal-body hint-modal-body" id="hint-modal-body">
+                <p class="hint-empty-msg" id="hint-empty-msg">Stuck on the algorithm? Reveal one clue at a time—no full code spoilers.</p>
+                <ol class="hint-list" id="hint-list"></ol>
+            </div>
+            <div class="modal-footer hint-modal-footer">
+                <button class="btn-reveal-hint" id="btn-next-hint" type="button">Reveal Clue 1 of 3</button>
+                <button class="btn btn-reset" id="btn-done-hint" type="button">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- [?] How to Play Modal -->
+    <div class="modal-backdrop hidden" id="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="help-modal-title">How to Play CodeQuest</h2>
+                <button class="modal-close" id="btn-close-help" type="button" aria-label="Close">✕</button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-intro">Write real C# data structures to solve each dungeon quest and watch your code drive live memory and pixel-art animations.</p>
+
+                <div class="help-section">
+                    <h3>1. Discovery-First Coding</h3>
+                    <p>Each module starts with empty method bodies—no spoilers. Write the loops, index shifts, or pointer reassignments yourself, or open <strong>Need a Hint? (0/3)</strong> one clue at a time.</p>
+                </div>
+
+                <div class="help-section">
+                    <h3>2. Experiment With Any Data Structure</h3>
+                    <p>You are never locked to one approach! In Module 1, try replacing <code>InventoryArray</code> with your own <code>Node</code> + <code>LinkedList</code> class and pass <code>head</code> to <code>Game.SyncInventory(head)</code>—the Memory Visualizer and Big O meter automatically switch to pointer chains.</p>
+                </div>
+
+                <div class="help-section">
+                    <h3>3. Controls &amp; Built-In Game API</h3>
+                    <ul class="help-list">
+                        <li><strong>Run Main()</strong> (<code>Ctrl+Enter</code>): Animate execution end-to-end.</li>
+                        <li><strong>Step</strong> (<code>F10</code>): Execute one C# statement at a time with live line highlighting.</li>
+                        <li><strong>Game Bridge</strong>: <code>Game.SyncInventory(arrOrNode)</code>, <code>Game.Inspect(target)</code>, <code>Game.RenderLinkedList(head)</code>, <code>Game.RewindAction(action)</code>, <code>Game.ExecuteTurn(unit)</code>.</li>
+                        <li><strong>Safety</strong>: Infinite loops and circular <code>Next</code> pointers halt automatically after 500 steps.</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-run" id="btn-got-it" type="button">Start Coding</button>
+            </div>
+        </div>
+    </div>
 
     <!-- Local Scripts Only — Zero Server, Zero CDN, Zero ES Modules -->
     <script src="js/modules.js"></script>

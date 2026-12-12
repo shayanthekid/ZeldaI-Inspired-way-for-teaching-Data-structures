@@ -1,6 +1,7 @@
 /* ==========================================================================
-   CodeQuest: C# Data Structures Edition
-   Synchronized Memory Visualizer (Contiguous Arrays & Linked Heap Nodes)
+   CodeQuest: C# Data Structures Edition (V2.0)
+   Sleek Dynamic Memory Visualizer with Show Memory Addresses Toggle
+   Automatically adapts between Contiguous Array Cards & Head → Next Node Chains
    ========================================================================== */
 
 window.CodeQuest = window.CodeQuest || {};
@@ -26,33 +27,26 @@ window.CodeQuest = window.CodeQuest || {};
         return 'ptr-badge ptr-var';
     }
 
-    function MemoryVisualizer(viewportEl, layoutEl, sizeEl, varsEl) {
+    function MemoryVisualizer(viewportEl, chipEl, sizeEl) {
         this.viewportEl = viewportEl;
-        this.layoutEl = layoutEl;
+        this.chipEl = chipEl;
         this.sizeEl = sizeEl;
-        this.varsEl = varsEl;
+        this.showAddresses = false;
+        this.lastMemState = null;
     }
 
-    MemoryVisualizer.prototype.render = function (memState, moduleDef) {
+    MemoryVisualizer.prototype.setShowAddresses = function (show) {
+        this.showAddresses = !!show;
+        this.viewportEl.classList.toggle('show-addresses', this.showAddresses);
+        if (this.lastMemState) {
+            this.render(this.lastMemState);
+        }
+    };
+
+    MemoryVisualizer.prototype.render = function (memState) {
         if (!memState) return;
-
-        if (this.layoutEl && moduleDef) {
-            this.layoutEl.textContent = moduleDef.memoryLayoutLabel;
-        }
-
-        // Render active local variables summary
-        if (this.varsEl) {
-            var vars = memState.activeVars || {};
-            var keys = Object.keys(vars);
-            if (keys.length === 0) {
-                this.varsEl.textContent = 'Locals: (idle)';
-            } else {
-                var pairs = keys.slice(0, 4).map(function (k) {
-                    return k + '=' + vars[k];
-                });
-                this.varsEl.textContent = 'Locals: ' + pairs.join(' · ');
-            }
-        }
+        this.lastMemState = memState;
+        this.viewportEl.classList.toggle('show-addresses', this.showAddresses);
 
         if (memState.kind === 'array') {
             this._renderArray(memState);
@@ -62,18 +56,15 @@ window.CodeQuest = window.CodeQuest || {};
     };
 
     MemoryVisualizer.prototype._renderArray = function (mem) {
-        if (this.sizeEl) {
-            this.sizeEl.textContent = 'Capacity: ' + mem.capacity + ' | Size: ' + mem.size;
-        }
+        if (this.chipEl) this.chipEl.textContent = 'Contiguous Array';
+        if (this.sizeEl) this.sizeEl.textContent = 'Size ' + mem.size + ' / ' + mem.capacity;
 
         var html = '<div class="mem-array-wrap">';
 
         if (mem.shiftArrow) {
             html += '<div class="mem-shift-banner">' +
-                '<span class="shift-icon">⇄</span> ' +
-                'Shifting <strong>Items[' + mem.shiftArrow.from + ']</strong> → <strong>Items[' + mem.shiftArrow.to + ']</strong> ' +
-                '("' + escapeHtml(mem.shiftArrow.value) + '")' +
-                '</div>';
+                'Shift: <strong>[' + mem.shiftArrow.from + ']</strong> → <strong>[' + mem.shiftArrow.to + ']</strong> ("' +
+                escapeHtml(mem.shiftArrow.value) + '")</div>';
         }
 
         html += '<div class="mem-array-row">';
@@ -83,8 +74,7 @@ window.CodeQuest = window.CodeQuest || {};
             var spriteHtml = '';
             if (slot.value !== null && slot.value !== undefined) {
                 var sprName = CQ.Sprites.getSpriteNameForLabel(slot.value);
-                var dataUrl = CQ.Sprites.getDataUrl(sprName);
-                spriteHtml = '<img class="mem-pixel-icon" src="' + dataUrl + '" alt="" />';
+                spriteHtml = '<img class="mem-pixel-icon" src="' + CQ.Sprites.getDataUrl(sprName) + '" alt="" />';
             }
 
             var valHtml = slot.value === null || slot.value === undefined
@@ -108,16 +98,20 @@ window.CodeQuest = window.CodeQuest || {};
 
     MemoryVisualizer.prototype._renderLinked = function (mem) {
         var count = mem.nodes ? mem.nodes.length : 0;
+        if (this.chipEl) {
+            this.chipEl.textContent = mem.kind === 'stack'
+                ? 'LIFO Linked Stack'
+                : (mem.kind === 'queue' ? 'FIFO Linked Queue' : 'Head → Next Chain');
+        }
         if (this.sizeEl) {
-            var label = mem.kind === 'stack' ? 'Depth' : (mem.kind === 'queue' ? 'Queued' : 'Nodes');
-            this.sizeEl.textContent = label + ': ' + count + (mem.cycleDetected ? ' · CYCLE!' : '');
+            var unit = mem.kind === 'stack' ? 'Depth' : (mem.kind === 'queue' ? 'Queued' : 'Nodes');
+            this.sizeEl.textContent = unit + ': ' + count + (mem.cycleDetected ? ' · CYCLE!' : '');
         }
 
         var html = '<div class="mem-linked-wrap">';
 
         if (mem.cycleDetected) {
-            html += '<div class="mem-cycle-banner">⚠ CIRCULAR NEXT POINTER DETECTED (' +
-                escapeHtml(mem.cycleFromAddr || '?') + ' → ' + escapeHtml(mem.cycleToAddr || '?') + ')</div>';
+            html += '<div class="mem-cycle-banner">⚠ Circular Next pointer detected!</div>';
         }
 
         if (count === 0) {
@@ -125,8 +119,8 @@ window.CodeQuest = window.CodeQuest || {};
             html += '<div class="mem-empty-chain">' +
                 '<span class="ptr-badge ptr-head">' + emptyPtr + '</span>' +
                 '<span class="mem-arrow">→</span>' +
-                '<span class="mem-null-term">null</span>' +
-                '<span class="mem-empty-hint">Run Main() or Step to allocate heap nodes</span>' +
+                '<span class="mem-null-term" style="margin-top:0">null</span>' +
+                '<span class="mem-empty-hint">Write your C# logic and press Run Main() or Step</span>' +
             '</div>';
         } else {
             html += '<div class="mem-chain-row">';
@@ -134,11 +128,10 @@ window.CodeQuest = window.CodeQuest || {};
                 var n = mem.nodes[i];
                 html += this._buildNodeCard(n);
 
-                // Arrow to next
                 if (i < count - 1) {
                     html += '<div class="mem-arrow-connector"><span class="arrow-shaft"></span><span class="arrow-head">▶</span></div>';
                 } else if (mem.cycleDetected) {
-                    html += '<div class="mem-arrow-connector arrow-cycle"><span class="arrow-cycle-tag">↻ ' + escapeHtml(mem.cycleToAddr || 'LOOP') + '</span></div>';
+                    html += '<div class="mem-arrow-connector"><span class="arrow-cycle-tag">↻ LOOP</span></div>';
                 } else {
                     html += '<div class="mem-arrow-connector"><span class="arrow-shaft"></span><span class="arrow-head">▶</span></div>' +
                         '<div class="mem-null-term">null</div>';
@@ -147,23 +140,24 @@ window.CodeQuest = window.CodeQuest || {};
             html += '</div>';
         }
 
-        // Secondary row: Detached newly-allocated nodes (e.g. newNode before wiring) or Popped / Dequeued node
         var hasStaging = (mem.detachedNodes && mem.detachedNodes.length > 0) || mem.poppedNode || mem.dequeuedNode;
         if (hasStaging) {
             html += '<div class="mem-staging-row">';
             if (mem.detachedNodes) {
                 for (var d = 0; d < mem.detachedNodes.length; d++) {
-                    html += '<div class="mem-staging-group"><span class="staging-label">HEAP ALLOC</span>' +
+                    html += '<div class="mem-staging-group"><span class="staging-label">NEW NODE</span>' +
                         this._buildNodeCard(mem.detachedNodes[d]) + '</div>';
                 }
             }
             if (mem.poppedNode) {
-                html += '<div class="mem-detached-pill pill-popped">Popped O(1): <strong>"' +
-                    escapeHtml(mem.poppedNode.value) + '"</strong> <span>(' + escapeHtml(mem.poppedNode.addr) + ')</span></div>';
+                html += '<div class="mem-detached-pill">Popped: <strong>"' +
+                    escapeHtml(mem.poppedNode.value) + '"</strong>' +
+                    '<span class="mem-addr"> (' + escapeHtml(mem.poppedNode.addr) + ')</span></div>';
             }
             if (mem.dequeuedNode) {
-                html += '<div class="mem-detached-pill pill-dequeued">Dequeued O(1): <strong>"' +
-                    escapeHtml(mem.dequeuedNode.value) + '"</strong> <span>(' + escapeHtml(mem.dequeuedNode.addr) + ')</span></div>';
+                html += '<div class="mem-detached-pill">Dequeued: <strong>"' +
+                    escapeHtml(mem.dequeuedNode.value) + '"</strong>' +
+                    '<span class="mem-addr"> (' + escapeHtml(mem.dequeuedNode.addr) + ')</span></div>';
             }
             html += '</div>';
         }
@@ -182,7 +176,7 @@ window.CodeQuest = window.CodeQuest || {};
                 }).join('') +
                 '</div>';
         } else {
-            badgesHtml = '<div class="node-badges node-badges-empty"></div>';
+            badgesHtml = '<div class="node-badges"></div>';
         }
 
         var sprName = CQ.Sprites.getSpriteNameForLabel(node.value);
@@ -190,23 +184,24 @@ window.CodeQuest = window.CodeQuest || {};
             ? '<img class="mem-pixel-icon-sm" src="' + CQ.Sprites.getDataUrl(sprName) + '" alt="" />'
             : '';
 
-        var nextText = node.nextAddr ? escapeHtml(node.nextAddr) : '<span class="mem-null">null</span>';
+        var nextDisplay = node.nextAddr
+            ? (this.showAddresses ? escapeHtml(node.nextAddr) : 'Next →')
+            : '<span class="mem-null">null</span>';
 
         return '<div class="mem-node-wrapper">' +
             badgesHtml +
             '<div class="mem-node-card' + hlClass + '">' +
                 '<div class="mem-node-header">' +
-                    '<span class="mem-addr">' + escapeHtml(node.addr) + '</span>' +
                     '<span class="mem-node-type">' + escapeHtml(node.className || 'Node') + '</span>' +
+                    '<span class="mem-addr">' + escapeHtml(node.addr) + '</span>' +
                 '</div>' +
                 '<div class="mem-node-split">' +
                     '<div class="mem-node-data">' +
-                        '<span class="compartment-lbl">DATA</span>' +
-                        '<div class="compartment-val">' + iconHtml + '<span>"' + escapeHtml(node.value) + '"</span></div>' +
+                        iconHtml +
+                        '<span>"' + escapeHtml(node.value) + '"</span>' +
                     '</div>' +
                     '<div class="mem-node-next">' +
-                        '<span class="compartment-lbl">NEXT →</span>' +
-                        '<div class="compartment-ptr">' + nextText + '</div>' +
+                        '<span>' + nextDisplay + '</span>' +
                     '</div>' +
                 '</div>' +
             '</div>' +
