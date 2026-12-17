@@ -1,7 +1,7 @@
 /* ==========================================================================
    CodeQuest: C# Data Structures Edition
-   Zero-Dependency C# Code Editor with Line Numbers, Syntax Highlighting,
-   and Active-Line Execution Highlight
+   Zero-Dependency C# Code Editor with Pixel-Locked Caret Alignment,
+   Line Numbers, Syntax Highlighting, and Flush Active-Line Highlight
    ========================================================================== */
 
 window.CodeQuest = window.CodeQuest || {};
@@ -19,11 +19,12 @@ window.CodeQuest = window.CodeQuest || {};
     var CS_TYPES = new Set([
         'int', 'string', 'bool', 'double', 'float', 'char', 'long', 'var', 'object',
         'InventoryArray', 'Node', 'LinkedList', 'ActionNode', 'UndoStack',
-        'TurnNode', 'TurnQueue', 'Program', 'Game', 'Console', 'System'
+        'TurnNode', 'TurnQueue', 'SearchLab', 'BinarySearchArray', 'BinarySearchList',
+        'IntNode', 'Program', 'Game', 'Console', 'System'
     ]);
 
-    var LINE_HEIGHT = 20; // Must match CSS line-height: 20px exactly!
-    var PAD_TOP = 12;     // Must match CSS padding-top: 12px exactly!
+    var DEFAULT_LINE_HEIGHT = 22; // Matches CSS --editor-line-height: 22px
+    var DEFAULT_PAD_TOP = 12;     // Matches CSS --editor-pad-top: 12px
 
     function escapeHtml(text) {
         return text
@@ -33,20 +34,22 @@ window.CodeQuest = window.CodeQuest || {};
     }
 
     /**
-     * Single-pass C# syntax highlighter (safe against overlapping replacements).
+     * Single-pass C# syntax highlighter (strictly preserves exact character count
+     * and line breaks with zero bold/italic width changes).
      */
     function highlightCSharp(code) {
+        var normalized = code.replace(/\r\n?/g, '\n');
         var tokenRegex = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
         var out = '';
         var lastIndex = 0;
         var match;
 
-        while ((match = tokenRegex.exec(code)) !== null) {
+        while ((match = tokenRegex.exec(normalized)) !== null) {
             if (match.index > lastIndex) {
-                out += escapeHtml(code.slice(lastIndex, match.index));
+                out += escapeHtml(normalized.slice(lastIndex, match.index));
             }
             var tok = match[0];
-            var nextChar = code[match.index + tok.length];
+            var nextChar = normalized[match.index + tok.length];
 
             if (tok.indexOf('//') === 0 || tok.indexOf('/*') === 0) {
                 out += '<span class="tok-comment">' + escapeHtml(tok) + '</span>';
@@ -68,13 +71,13 @@ window.CodeQuest = window.CodeQuest || {};
             lastIndex = tokenRegex.lastIndex;
         }
 
-        if (lastIndex < code.length) {
-            out += escapeHtml(code.slice(lastIndex));
+        if (lastIndex < normalized.length) {
+            out += escapeHtml(normalized.slice(lastIndex));
         }
 
-        // Preserve trailing newline height in <pre>
-        if (code.endsWith('\n')) {
-            out += ' ';
+        // Keep exact trailing blank-line height identical to <textarea>
+        if (normalized.endsWith('\n')) {
+            out += '\u200b';
         }
         return out;
     }
@@ -85,18 +88,55 @@ window.CodeQuest = window.CodeQuest || {};
         this.highlightCodeEl = opts.highlightCodeEl;
         this.gutterEl = opts.gutterEl;
         this.activeLineBar = opts.activeLineBar;
+        this.caretLineBar = opts.caretLineBar || document.getElementById('caret-line-bar');
         this.onChange = opts.onChange || function () {};
 
         this.activeLine = null;
         this.isErrorLine = false;
+        this.caretLine = null;
+        this.isFocused = false;
+        this._syncRaf = null;
 
         this._bindEvents();
     }
+
+    CSharpEditor.prototype._getMetrics = function () {
+        var lh = DEFAULT_LINE_HEIGHT;
+        var pt = DEFAULT_PAD_TOP;
+        if (typeof window !== 'undefined' && window.getComputedStyle) {
+            var cs = window.getComputedStyle(this.textarea);
+            var parsedLh = parseFloat(cs.lineHeight);
+            var parsedPt = parseFloat(cs.paddingTop);
+            if (!isNaN(parsedLh) && parsedLh > 0) lh = parsedLh;
+            if (!isNaN(parsedPt) && parsedPt >= 0) pt = parsedPt;
+        }
+        return { lineHeight: lh, padTop: pt };
+    };
+
+    CSharpEditor.prototype._computeCaretLine = function () {
+        var pos = this.textarea.selectionStart || 0;
+        var before = this.textarea.value.slice(0, pos);
+        return before.split('\n').length;
+    };
+
+    CSharpEditor.prototype._scheduleSync = function () {
+        var self = this;
+        if (this._syncRaf) return;
+        this._syncRaf = requestAnimationFrame(function () {
+            self._syncRaf = null;
+            self._syncScroll();
+        });
+    };
 
     CSharpEditor.prototype._bindEvents = function () {
         var self = this;
 
         this.textarea.addEventListener('input', function () {
+            // Clear stale step-execution highlight immediately when editing so typing stays crisp & unobstructed
+            if (self.activeLine !== null) {
+                self.clearActiveLine();
+            }
+            self.caretLine = self._computeCaretLine();
             self.render();
             self.onChange(self.getValue());
         });
@@ -105,17 +145,56 @@ window.CodeQuest = window.CodeQuest || {};
             self._syncScroll();
         });
 
+        this.textarea.addEventListener('focus', function () {
+            self.isFocused = true;
+            self.caretLine = self._computeCaretLine();
+            self._renderCaretLine();
+            self._syncScroll();
+        });
+
+        this.textarea.addEventListener('blur', function () {
+            self.isFocused = false;
+            self._renderCaretLine();
+        });
+
+        this.textarea.addEventListener('click', function () {
+            self.caretLine = self._computeCaretLine();
+            self._renderCaretLine();
+            self._syncScroll();
+        });
+
+        this.textarea.addEventListener('keyup', function () {
+            self.caretLine = self._computeCaretLine();
+            self._renderCaretLine();
+            self._syncScroll();
+        });
+
         this.textarea.addEventListener('keydown', function (e) {
             if (e.key === 'Tab') {
                 e.preventDefault();
+                if (self.activeLine !== null) self.clearActiveLine();
                 var start = self.textarea.selectionStart;
                 var end = self.textarea.selectionEnd;
                 var val = self.textarea.value;
                 self.textarea.value = val.substring(0, start) + '    ' + val.substring(end);
                 self.textarea.selectionStart = self.textarea.selectionEnd = start + 4;
+                self.caretLine = self._computeCaretLine();
                 self.render();
                 self.onChange(self.getValue());
+            } else {
+                self._scheduleSync();
             }
+        });
+
+        // Keep layers locked on viewport or pane resize
+        if (typeof ResizeObserver !== 'undefined') {
+            this._resizeObserver = new ResizeObserver(function () {
+                self._syncScroll();
+            });
+            this._resizeObserver.observe(this.textarea);
+        }
+        window.addEventListener('resize', function () {
+            self._syncScroll();
         });
     };
 
@@ -124,29 +203,31 @@ window.CodeQuest = window.CodeQuest || {};
     };
 
     CSharpEditor.prototype.setValue = function (code) {
-        this.textarea.value = code;
+        this.textarea.value = String(code || '').replace(/\r\n?/g, '\n');
         this.textarea.scrollTop = 0;
         this.textarea.scrollLeft = 0;
         this.clearActiveLine();
+        this.caretLine = 1;
         this.render();
+        this._scheduleSync();
     };
 
     CSharpEditor.prototype.setActiveLine = function (lineNum, isError) {
         this.activeLine = lineNum;
         this.isErrorLine = !!isError;
-        this._renderActiveLine();
-        this._renderGutter();
 
-        // Scroll active line into comfortable view
         if (lineNum && lineNum > 0) {
-            var targetTop = PAD_TOP + (lineNum - 1) * LINE_HEIGHT;
+            var m = this._getMetrics();
+            var targetTop = m.padTop + (lineNum - 1) * m.lineHeight;
             var viewTop = this.textarea.scrollTop;
             var viewH = this.textarea.clientHeight;
-            if (targetTop < viewTop + 24 || targetTop > viewTop + viewH - 44) {
-                this.textarea.scrollTop = Math.max(0, targetTop - Math.floor(viewH / 2));
-                this._syncScroll();
+            if (viewH > 0 && (targetTop < viewTop + m.lineHeight || targetTop > viewTop + viewH - m.lineHeight * 2)) {
+                this.textarea.scrollTop = Math.max(0, Math.round(targetTop - viewH / 2 + m.lineHeight / 2));
             }
         }
+
+        this._renderGutter();
+        this._syncScroll();
     };
 
     CSharpEditor.prototype.clearActiveLine = function () {
@@ -161,7 +242,6 @@ window.CodeQuest = window.CodeQuest || {};
         var code = this.textarea.value;
         this.highlightCodeEl.innerHTML = highlightCSharp(code);
         this._renderGutter();
-        this._renderActiveLine();
         this._syncScroll();
     };
 
@@ -178,6 +258,7 @@ window.CodeQuest = window.CodeQuest || {};
             html += '<div class="' + cls + '"><span class="gutter-marker">' + marker + '</span><span>' + i + '</span></div>';
         }
         this.gutterEl.innerHTML = html;
+        this.gutterEl.scrollTop = this.textarea.scrollTop;
     };
 
     CSharpEditor.prototype._renderActiveLine = function () {
@@ -185,14 +266,36 @@ window.CodeQuest = window.CodeQuest || {};
             this.activeLineBar.classList.add('hidden');
             return;
         }
-        var topPx = PAD_TOP + (this.activeLine - 1) * LINE_HEIGHT - this.textarea.scrollTop;
-        this.activeLineBar.style.top = topPx + 'px';
-        this.activeLineBar.classList.remove('hidden');
-        if (this.isErrorLine) {
-            this.activeLineBar.classList.add('is-error');
-        } else {
-            this.activeLineBar.classList.remove('is-error');
+        var m = this._getMetrics();
+        var topPx = m.padTop + (this.activeLine - 1) * m.lineHeight - this.textarea.scrollTop;
+
+        // Hide bar cleanly when scrolled completely out of visible area
+        if (topPx + m.lineHeight < 0 || topPx > this.textarea.clientHeight) {
+            this.activeLineBar.classList.add('hidden');
+            return;
         }
+
+        this.activeLineBar.style.height = m.lineHeight + 'px';
+        this.activeLineBar.style.transform = 'translate3d(0,' + topPx + 'px,0)';
+        this.activeLineBar.classList.remove('hidden');
+        this.activeLineBar.classList.toggle('is-error', this.isErrorLine);
+    };
+
+    CSharpEditor.prototype._renderCaretLine = function () {
+        if (!this.caretLineBar) return;
+        if (!this.isFocused || !this.caretLine || this.caretLine < 1 || this.caretLine === this.activeLine) {
+            this.caretLineBar.classList.add('hidden');
+            return;
+        }
+        var m = this._getMetrics();
+        var topPx = m.padTop + (this.caretLine - 1) * m.lineHeight - this.textarea.scrollTop;
+        if (topPx + m.lineHeight < 0 || topPx > this.textarea.clientHeight) {
+            this.caretLineBar.classList.add('hidden');
+            return;
+        }
+        this.caretLineBar.style.height = m.lineHeight + 'px';
+        this.caretLineBar.style.transform = 'translate3d(0,' + topPx + 'px,0)';
+        this.caretLineBar.classList.remove('hidden');
     };
 
     CSharpEditor.prototype._syncScroll = function () {
@@ -200,6 +303,7 @@ window.CodeQuest = window.CodeQuest || {};
         this.highlightEl.scrollLeft = this.textarea.scrollLeft;
         this.gutterEl.scrollTop = this.textarea.scrollTop;
         this._renderActiveLine();
+        this._renderCaretLine();
     };
 
     CQ.CSharpEditor = CSharpEditor;

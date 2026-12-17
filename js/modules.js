@@ -499,7 +499,392 @@ class Program
                     }
                 }
             ]
+        },
+
+        /* ------------------------------------------------------------------
+           MODULE 5: LINEAR SEARCH (ARRAY & LINKED LIST)
+           ------------------------------------------------------------------ */
+        {
+            id: 'linearsearch',
+            number: 5,
+            shortTitle: 'Linear Search',
+            fileName: 'SearchLab.cs',
+            title: 'Linear Search Across Arrays & Lists',
+            isSearchModule: true,
+            supportsStructureToggle: true,
+            supportsApproachToggle: false,
+            targetLabel: '"Potion"',
+            problemStatement: 'Locate "Potion" in the dungeon gear gallery! Implement Linear Search on an Array or toggle to a Linked List to compare how both scan sequentially in O(N) time.',
+            hints: [
+                'Linear Search checks one element at a time from index 0 (or Head) until it finds a match or reaches the end.',
+                'For an Array, loop for (int i = 0; i < items.Length; i++) and return i as soon as items[i] == target.',
+                'For a Linked List, walk Node current = head with int pos = 0; increment pos++ and advance current = current.Next until current == null or current.Item == target.'
+            ],
+            victoryTitle: 'Potion Located!',
+            victorySubtitle: 'Linear Search scanned sequentially until matching "Potion" in O(N) time.',
+            starterCode:
+`using System;
+
+class SearchLab
+{
+    public int LinearSearchArray(string[] items, string target)
+    {
+        // TODO: Loop through items and return the index of target, or -1 if not found
+        return -1;
+    }
+
+    public int LinearSearchList(Node head, string target)
+    {
+        // TODO: Traverse from head using Next pointers; return 0-based position or -1
+        return -1;
+    }
+}
+
+class Program
+{
+    static void Main()
+    {
+        string[] gear = new string[] { "Bomb", "Bow", "Hookshot", "Lantern", "Potion", "Shield", "Sword" };
+        SearchLab lab = new SearchLab();
+
+        int idx = lab.LinearSearchArray(gear, "Potion");
+        Game.ReportFound(idx, 0);
+    }
+}`,
+            linkedListStarterCode:
+`using System;
+
+class Node
+{
+    public string Item;
+    public Node Next;
+
+    public Node(string item)
+    {
+        Item = item;
+        Next = null;
+    }
+}
+
+class SearchLab
+{
+    public int LinearSearchArray(string[] items, string target)
+    {
+        // TODO: Loop through items and return the index of target, or -1 if not found
+        return -1;
+    }
+
+    public int LinearSearchList(Node head, string target)
+    {
+        // TODO: Traverse from head using Next pointers; return 0-based position or -1
+        return -1;
+    }
+}
+
+class Program
+{
+    static void Main()
+    {
+        Node head = new Node("Bomb");
+        head.Next = new Node("Bow");
+        head.Next.Next = new Node("Hookshot");
+        head.Next.Next.Next = new Node("Lantern");
+        head.Next.Next.Next.Next = new Node("Potion");
+        head.Next.Next.Next.Next.Next = new Node("Shield");
+        head.Next.Next.Next.Next.Next.Next = new Node("Sword");
+
+        Game.HighlightSearch(head);
+        SearchLab lab = new SearchLab();
+        int idx = lab.LinearSearchList(head, "Potion");
+        Game.ReportFound(idx, 0);
+    }
+}`,
+            getTemplate: function (structure) {
+                return structure === 'linkedlist' ? this.linkedListStarterCode : this.starterCode;
+            },
+            initialMemory: {
+                kind: 'array',
+                label: 'SearchLab.gear',
+                capacity: 7,
+                size: 7,
+                baseAddr: 0x00A1,
+                slots: ['Bomb', 'Bow', 'Hookshot', 'Lantern', 'Potion', 'Shield', 'Sword'].map(function (v, i) {
+                    var hex = (0x00A1 + i * 4).toString(16).toUpperCase();
+                    while (hex.length < 4) hex = '0' + hex;
+                    return { index: i, addr: '0x' + hex, value: v, state: 'idle', vacated: false };
+                }),
+                vacatedIndices: [],
+                activeVars: {}
+            },
+            getInitialMemory: function (structure) {
+                if (structure === 'linkedlist') {
+                    return { kind: 'linkedlist', nodes: [], detachedNodes: [], cycleDetected: false, activeVars: {} };
+                }
+                return this.initialMemory;
+            },
+            checklist: [
+                {
+                    id: 'ls-found',
+                    label: 'Locate "Potion" and report its exact position (index 4 or matching Node)',
+                    check: function (res) {
+                        var rep = res.foundReport;
+                        if (!rep) return false;
+                        if (typeof rep.index === 'number' && rep.index === 4) return true;
+                        if (rep.node && rep.node.fields && rep.node.fields[detectNodeDataField(rep.node)] === 'Potion') return true;
+                        return false;
+                    }
+                },
+                {
+                    id: 'ls-scan',
+                    label: 'Scan elements/nodes sequentially via loop comparisons & call Game.ReportFound(...)',
+                    check: function (res) {
+                        var called = res.bridgeCalls.some(function (c) { return c.method === 'ReportFound'; });
+                        return called && res.metrics.comparisons >= 4 && res.metrics.loopIterations >= 4;
+                    }
+                }
+            ]
+        },
+
+        /* ------------------------------------------------------------------
+           MODULE 6: BINARY SEARCH (ARRAY & LINKED LIST · ITERATIVE & RECURSIVE)
+           ------------------------------------------------------------------ */
+        {
+            id: 'binarysearch',
+            number: 6,
+            shortTitle: 'Binary Search',
+            fileName: 'BinarySearchArray.cs',
+            title: 'Binary Search (Iterative & Recursive)',
+            isSearchModule: true,
+            supportsStructureToggle: true,
+            supportsApproachToggle: true,
+            targetLabel: 'Relic #60',
+            problemStatement: 'Find Relic ID 60 inside the sorted vault! Implement Binary Search iteratively or recursively on an Array for O(log N) speed—then switch to a Linked List to see why middle-node traversal costs O(N).',
+            hints: [
+                'Array Binary Search maintains left = 0 and right = sortedIds.Length - 1, computing mid = (left + right) / 2 in O(1) random access.',
+                'If sortedIds[mid] == target, return mid! If sortedIds[mid] < target, discard the left half (left = mid + 1); otherwise discard the right half (right = mid - 1). In Recursive mode, check base case if (left > right) return -1 first.',
+                'On a Singly Linked List, FindMiddle(start, end) advances slow = slow.Next and fast = fast.Next.Next while (fast != end && fast.Next != end) — paying extra O(N) pointer hops on every halving step!'
+            ],
+            victoryTitle: 'Relic #60 Unlocked!',
+            victorySubtitle: 'Compare Array O(log N) halving against Linked List slow/fast pointer traversal below.',
+            starterCode:
+`using System;
+
+class BinarySearchArray
+{
+    public int SearchIterative(int[] sortedIds, int target)
+    {
+        // TODO: Use left, right, and mid pointers inside a while loop
+        return -1;
+    }
+
+    public int SearchRecursive(int[] sortedIds, int target, int left, int right)
+    {
+        // TODO: Handle base case (left > right), compute mid, and recurse left or right
+        return -1;
+    }
+}
+
+class Program
+{
+    static void Main()
+    {
+        int[] relicIds = new int[] { 10, 20, 30, 40, 50, 60, 70, 80 };
+        BinarySearchArray searcher = new BinarySearchArray();
+
+        int foundAt = searcher.SearchIterative(relicIds, 60);
+        // Experiment: Swap to searcher.SearchRecursive(relicIds, 60, 0, relicIds.Length - 1);
+        Game.ReportFound(foundAt, 0);
+    }
+}`,
+            recursiveArrayStarterCode:
+`using System;
+
+class BinarySearchArray
+{
+    public int SearchIterative(int[] sortedIds, int target)
+    {
+        // TODO: Use left, right, and mid pointers inside a while loop
+        return -1;
+    }
+
+    public int SearchRecursive(int[] sortedIds, int target, int left, int right)
+    {
+        // TODO: Handle base case (left > right), compute mid, and recurse left or right
+        return -1;
+    }
+}
+
+class Program
+{
+    static void Main()
+    {
+        int[] relicIds = new int[] { 10, 20, 30, 40, 50, 60, 70, 80 };
+        BinarySearchArray searcher = new BinarySearchArray();
+
+        int foundAt = searcher.SearchRecursive(relicIds, 60, 0, relicIds.Length - 1);
+        Game.ReportFound(foundAt, 0);
+    }
+}`,
+            linkedIterativeStarterCode:
+`using System;
+
+class IntNode
+{
+    public int Value;
+    public IntNode Next;
+    public IntNode(int value) { Value = value; Next = null; }
+}
+
+class BinarySearchList
+{
+    private IntNode FindMiddle(IntNode start, IntNode end)
+    {
+        // TODO: Use slow and fast pointers to find the middle node between start and end
+        return null;
+    }
+
+    public IntNode SearchIterative(IntNode head, int target)
+    {
+        // TODO: Narrow [start, end) range using FindMiddle until target is found or empty
+        return null;
+    }
+
+    public IntNode SearchRecursive(IntNode start, IntNode end, int target)
+    {
+        // TODO: Base case (start == end), find mid, recurse on left or right half
+        return null;
+    }
+}
+
+class Program
+{
+    static void Main()
+    {
+        IntNode head = new IntNode(10);
+        head.Next = new IntNode(20);
+        head.Next.Next = new IntNode(30);
+        head.Next.Next.Next = new IntNode(40);
+        head.Next.Next.Next.Next = new IntNode(50);
+        head.Next.Next.Next.Next.Next = new IntNode(60);
+        head.Next.Next.Next.Next.Next.Next = new IntNode(70);
+        head.Next.Next.Next.Next.Next.Next.Next = new IntNode(80);
+
+        Game.HighlightSearch(head);
+        BinarySearchList searcher = new BinarySearchList();
+        IntNode found = searcher.SearchIterative(head, 60);
+        Game.ReportFound(found, 0);
+    }
+}`,
+            linkedRecursiveStarterCode:
+`using System;
+
+class IntNode
+{
+    public int Value;
+    public IntNode Next;
+    public IntNode(int value) { Value = value; Next = null; }
+}
+
+class BinarySearchList
+{
+    private IntNode FindMiddle(IntNode start, IntNode end)
+    {
+        // TODO: Use slow and fast pointers to find the middle node between start and end
+        return null;
+    }
+
+    public IntNode SearchIterative(IntNode head, int target)
+    {
+        // TODO: Narrow [start, end) range using FindMiddle until target is found or empty
+        return null;
+    }
+
+    public IntNode SearchRecursive(IntNode start, IntNode end, int target)
+    {
+        // TODO: Base case (start == end), find mid, recurse on left or right half
+        return null;
+    }
+}
+
+class Program
+{
+    static void Main()
+    {
+        IntNode head = new IntNode(10);
+        head.Next = new IntNode(20);
+        head.Next.Next = new IntNode(30);
+        head.Next.Next.Next = new IntNode(40);
+        head.Next.Next.Next.Next = new IntNode(50);
+        head.Next.Next.Next.Next.Next = new IntNode(60);
+        head.Next.Next.Next.Next.Next.Next = new IntNode(70);
+        head.Next.Next.Next.Next.Next.Next.Next = new IntNode(80);
+
+        Game.HighlightSearch(head);
+        BinarySearchList searcher = new BinarySearchList();
+        IntNode found = searcher.SearchRecursive(head, null, 60);
+        Game.ReportFound(found, 0);
+    }
+}`,
+            getTemplate: function (structure, approach) {
+                if (structure === 'linkedlist') {
+                    return approach === 'recursive' ? this.linkedRecursiveStarterCode : this.linkedIterativeStarterCode;
+                }
+                return approach === 'recursive' ? this.recursiveArrayStarterCode : this.starterCode;
+            },
+            initialMemory: {
+                kind: 'array',
+                label: 'BinarySearchArray.relicIds',
+                capacity: 8,
+                size: 8,
+                baseAddr: 0x00A1,
+                slots: [10, 20, 30, 40, 50, 60, 70, 80].map(function (v, i) {
+                    var hex = (0x00A1 + i * 4).toString(16).toUpperCase();
+                    while (hex.length < 4) hex = '0' + hex;
+                    return { index: i, addr: '0x' + hex, value: v, state: 'idle', vacated: false };
+                }),
+                vacatedIndices: [],
+                activeVars: {}
+            },
+            getInitialMemory: function (structure) {
+                if (structure === 'linkedlist') {
+                    return { kind: 'linkedlist', nodes: [], detachedNodes: [], cycleDetected: false, activeVars: {} };
+                }
+                return this.initialMemory;
+            },
+            checklist: [
+                {
+                    id: 'bs-found',
+                    label: 'Locate Relic ID 60 and pass its index (5) or IntNode(60) to Game.ReportFound(...)',
+                    check: function (res) {
+                        var rep = res.foundReport;
+                        if (!rep) return false;
+                        if (typeof rep.index === 'number' && rep.index === 5) return true;
+                        if (rep.node && rep.node.fields && rep.node.fields[detectNodeDataField(rep.node)] === 60) return true;
+                        return false;
+                    }
+                },
+                {
+                    id: 'bs-halving',
+                    label: 'Halve the search space using mid (Array O(log N)) or slow/fast pointers (List O(N))',
+                    check: function (res) {
+                        var called = res.bridgeCalls.some(function (c) { return c.method === 'ReportFound'; });
+                        if (!called) return false;
+                        if (res.metrics.structureKind === 'linkedlist') {
+                            return res.metrics.pointerHops >= 2;
+                        }
+                        return res.metrics.binaryMidJumps >= 1 || res.metrics.usedRecursion;
+                    }
+                }
+            ]
         }
+    ];
+
+    CQ.BIGO_SEARCH_TABLE = [
+        { key: 'linear-array', algo: 'Linear Search', ds: 'Array', sorted: 'No', time: 'O(N)', space: 'O(1)', typicalOps: 5 },
+        { key: 'linear-list', algo: 'Linear Search', ds: 'Linked List', sorted: 'No', time: 'O(N)', space: 'O(1)', typicalOps: 5 },
+        { key: 'binary-iter-array', algo: 'Binary Search (Iterative)', ds: 'Array', sorted: 'Yes', time: 'O(log N)', space: 'O(1)', typicalOps: 2 },
+        { key: 'binary-rec-array', algo: 'Binary Search (Recursive)', ds: 'Array', sorted: 'Yes', time: 'O(log N)', space: 'O(log N) stack', typicalOps: 2 },
+        { key: 'binary-list', algo: 'Binary Search (Iter / Rec)', ds: 'Linked List', sorted: 'Yes', time: 'O(N) (middle)', space: 'O(1) / O(log N)', typicalOps: 11 }
     ];
 
     CQ.getModuleById = function (id) {

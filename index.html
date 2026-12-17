@@ -31,6 +31,14 @@
                 <span class="tab-bracket">[4]</span> Queues
                 <span class="tab-check" id="status-queues" aria-hidden="true"></span>
             </button>
+            <button class="module-tab" data-module="linearsearch" role="tab" aria-selected="false">
+                <span class="tab-bracket">[5]</span> Linear Search
+                <span class="tab-check" id="status-linearsearch" aria-hidden="true"></span>
+            </button>
+            <button class="module-tab" data-module="binarysearch" role="tab" aria-selected="false">
+                <span class="tab-bracket">[6]</span> Binary Search
+                <span class="tab-check" id="status-binarysearch" aria-hidden="true"></span>
+            </button>
         </nav>
 
         <div class="nav-right">
@@ -113,6 +121,7 @@
                                 <span class="victory-pill" id="victory-bigo">O(N)</span>
                                 <span class="victory-pill pill-ops" id="victory-ops">0 Ops</span>
                             </div>
+                            <div class="victory-compare hidden" id="victory-compare"></div>
                             <div class="victory-btns">
                                 <button class="btn btn-run" id="btn-next-module" type="button">Next Module →</button>
                                 <button class="btn btn-reset" id="btn-dismiss-victory" type="button">Keep Exploring</button>
@@ -136,6 +145,12 @@
                         <span class="toggle-label">Show Memory Addresses</span>
                     </label>
                 </div>
+                <div class="caption-bar" id="caption-bar">
+                    <div class="step-caption-pill tone-neutral" id="step-caption-pill">
+                        <span class="caption-step-num" id="caption-step-num">READY</span>
+                        <span class="caption-text" id="caption-text">Write your C# logic and press Run Main() or Step</span>
+                    </div>
+                </div>
                 <div class="memory-viewport" id="memory-viewport"></div>
             </div>
         </section>
@@ -153,15 +168,35 @@
                 </div>
             </div>
 
+            <!-- Search Structure & Approach Toggle Bar (Shown on Modules 5 & 6) -->
+            <div class="search-mode-bar hidden" id="search-mode-bar">
+                <div class="seg-group" id="structure-toggle-group">
+                    <span class="seg-label">Data:</span>
+                    <div class="seg-toggle">
+                        <button class="seg-btn active" data-structure="array" type="button">Array</button>
+                        <button class="seg-btn" data-structure="linkedlist" type="button">Linked List</button>
+                    </div>
+                </div>
+                <div class="seg-group hidden" id="approach-toggle-group">
+                    <span class="seg-label">Mode:</span>
+                    <div class="seg-toggle">
+                        <button class="seg-btn active" data-approach="iterative" type="button">Iterative</button>
+                        <button class="seg-btn" data-approach="recursive" type="button">Recursive</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- Spacious Syntax-Highlighted C# Editor -->
             <div class="editor-wrap" id="editor-container">
                 <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
                 <div class="editor-code-area">
-                    <div class="active-line-bar hidden" id="active-line-bar"></div>
+                    <div class="caret-line-bar hidden" id="caret-line-bar" aria-hidden="true"></div>
+                    <div class="active-line-bar hidden" id="active-line-bar" aria-hidden="true"></div>
                     <pre class="editor-highlight" id="editor-highlight" aria-hidden="true"><code id="editor-highlight-code"></code></pre>
                     <textarea
                         id="code-textarea"
                         class="editor-textarea"
+                        wrap="off"
                         spellcheck="false"
                         autocomplete="off"
                         autocorrect="off"
@@ -185,9 +220,9 @@
                     </button>
                 </div>
                 <div class="speed-pills" title="Animation speed">
-                    <button class="speed-pill" data-speed="520" type="button">0.5x</button>
-                    <button class="speed-pill active" data-speed="240" type="button">1x</button>
-                    <button class="speed-pill" data-speed="80" type="button">3x</button>
+                    <button class="speed-pill" data-speed="0.5" type="button">0.5x</button>
+                    <button class="speed-pill active" data-speed="1" type="button">1x</button>
+                    <button class="speed-pill" data-speed="2" type="button">2x</button>
                 </div>
             </div>
 
@@ -248,8 +283,8 @@
                     <ul class="help-list">
                         <li><strong>Run Main()</strong> (<code>Ctrl+Enter</code>): Animate execution end-to-end.</li>
                         <li><strong>Step</strong> (<code>F10</code>): Execute one C# statement at a time with live line highlighting.</li>
-                        <li><strong>Game Bridge</strong>: <code>Game.SyncInventory(arrOrNode)</code>, <code>Game.Inspect(target)</code>, <code>Game.RenderLinkedList(head)</code>, <code>Game.RewindAction(action)</code>, <code>Game.ExecuteTurn(unit)</code>.</li>
-                        <li><strong>Safety</strong>: Infinite loops and circular <code>Next</code> pointers halt automatically after 500 steps.</li>
+                        <li><strong>Game Bridge</strong>: <code>Game.SyncInventory(arrOrNode)</code>, <code>Game.HighlightSearch(arrOrNode)</code>, <code>Game.ReportFound(idxOrNode, steps)</code>, <code>Game.ReportNotFound(steps)</code>, <code>Game.Inspect(target)</code>.</li>
+                        <li><strong>Safety</strong>: Infinite loops halt after 500 steps; recursive methods halt safely if call depth exceeds 64 frames.</li>
                     </ul>
                 </div>
             </div>
@@ -265,6 +300,7 @@
     <script src="js/sprites.js"></script>
     <script src="js/dungeon-canvas.js"></script>
     <script src="js/memory-visualizer.js"></script>
+    <script src="js/animation-player.js"></script>
     <script src="js/editor.js"></script>
     <script src="js/app.js"></script>
 </body>

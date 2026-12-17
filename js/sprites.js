@@ -325,6 +325,60 @@ window.CodeQuest = window.CodeQuest || {};
             '................',
             '................',
             '................'
+        ],
+        bow: [
+            '.........KKK....',
+            '.......KKMMK....',
+            '......KMMmKCK...',
+            '.....KMMK..KCK..',
+            '....KMMK...KWCK.',
+            '...KMMK...KWCK..',
+            '...KMK...KWCK...',
+            '..KYYK..KWCK....',
+            '..KYYK.KWCK.....',
+            '...KMK.KCK......',
+            '...KMMKK........',
+            '....KMMK........',
+            '.....KMMK.......',
+            '......KMMmK.....',
+            '.......KKMMK....',
+            '.........KKK....'
+        ],
+        lantern: [
+            '......KKKK......',
+            '.....KYYYYK.....',
+            '......KyyK......',
+            '....KKKKKKKK....',
+            '...KYYYYYYYYK...',
+            '...KyyOOOOyyK...',
+            '...KyOYYYYOyK...',
+            '...KyOYWWYOyK...',
+            '...KyOYWWYOyK...',
+            '...KyOYYYYOyK...',
+            '...KyyOOOOyyK...',
+            '...KYYYYYYYYK...',
+            '....KyyyyyyK....',
+            '....KKKKKKKK....',
+            '................',
+            '................'
+        ],
+        relic: [
+            '......KKKK......',
+            '.....KBBBBK.....',
+            '....KBWWWWBK....',
+            '...KBWWTTWWBK...',
+            '..KBWTTYYTTWBK..',
+            '..KBWTYYYYTWBK..',
+            '.KBWTYYWWYYTWBK.',
+            '.KBWTYYWWYYTWBK.',
+            '..KBWTYYYYTWBK..',
+            '..KBWTTYYTTWBK..',
+            '...KBWWTTWWBK...',
+            '....KBbbbbBK....',
+            '.....KbbbbK.....',
+            '......KKKK......',
+            '................',
+            '................'
         ]
     };
 
@@ -356,13 +410,17 @@ window.CodeQuest = window.CodeQuest || {};
     }
 
     function getSpriteNameForLabel(label) {
-        if (!label) return null;
+        if (label === null || label === undefined || label === '') return null;
+        if (typeof label === 'number' || /^\d+$/.test(String(label).trim())) return 'relic';
         var low = String(label).toLowerCase();
         if (low.indexOf('sword') !== -1) return 'sword';
         if (low.indexOf('shield') !== -1) return 'shield';
         if (low.indexOf('potion') !== -1) return 'potion';
         if (low.indexOf('bomb') !== -1) return 'bomb';
         if (low.indexOf('hookshot') !== -1) return 'hookshot';
+        if (low.indexOf('bow') !== -1) return 'bow';
+        if (low.indexOf('lantern') !== -1) return 'lantern';
+        if (low.indexOf('relic') !== -1) return 'relic';
         if (low.indexOf('hero') !== -1) return 'hero_idle1';
         if (low.indexOf('skeleton') !== -1) return 'skeleton';
         if (low.indexOf('bat') !== -1) return 'bat_1';
